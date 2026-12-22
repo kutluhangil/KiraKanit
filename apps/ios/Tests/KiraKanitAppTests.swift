@@ -103,4 +103,40 @@ final class KiraKanitAppTests: XCTestCase {
         store.updateMeter(reportId: report.id, kind: .electric, value: parsed ?? "", ocrConfirmed: true)
         XCTAssertEqual(store.activeReport?.meters.first(where: { $0.kind == .electric })?.value, "14820.4")
     }
+
+    func testFaz4UploadQueueResumesAfterDisconnect() async throws {
+        let stateFile = FileManager.default.temporaryDirectory.appendingPathComponent("upload-queue-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: stateFile) }
+
+        let m1 = MediaRecord(id: "m1", roomId: "r1", stepKey: "wide", sha256: IntegrityEngine.sha256Hex(data: Data("1".utf8)))
+        let m2 = MediaRecord(id: "m2", roomId: "r1", stepKey: "walls", sha256: IntegrityEngine.sha256Hex(data: Data("2".utf8)))
+
+        let queue1 = UploadQueueManager(stateURL: stateFile)
+        queue1.enqueue(reportId: "rep-1", media: m1)
+        queue1.enqueue(reportId: "rep-1", media: m2)
+
+        // First attempt: m1 succeeds, m2 fails due to simulated network drop
+        struct FlakyTransport: MediaUploadTransport {
+            let failMediaId: String?
+            func upload(job: UploadJob) async throws -> Date {
+                if job.mediaId == failMediaId {
+                    throw URLError(.networkConnectionLost)
+                }
+                return Date()
+            }
+        }
+
+        await queue1.processQueue(using: FlakyTransport(failMediaId: "m2"))
+        XCTAssertEqual(queue1.pendingCount, 1)
+        XCTAssertEqual(queue1.jobs[0].state, .completed)
+        XCTAssertEqual(queue1.jobs[1].state, .failed)
+
+        // Reload queue from disk after app restart / reconnect and resume
+        let queue2 = UploadQueueManager(stateURL: stateFile)
+        await queue2.processQueue(using: FlakyTransport(failMediaId: nil))
+        XCTAssertEqual(queue2.pendingCount, 0)
+        XCTAssertEqual(queue2.jobs[0].attemptCount, 1, "Already completed media must not re-upload")
+        XCTAssertEqual(queue2.jobs[1].attemptCount, 2, "Failed media retries and succeeds")
+        XCTAssertEqual(queue2.jobs[1].state, .completed)
+    }
 }

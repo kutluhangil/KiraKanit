@@ -10,6 +10,7 @@
 		031CB8046F8690121A476713 /* MeterOcrExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3475AC15F5758382B8A790DD /* MeterOcrExtractor.swift */; };
 		09165754751C4EFD5424AF26 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1253941EBD26FF9487EAC1C4 /* Models.swift */; };
 		11871847CB6A3D4F061DB53E /* KiraKanitCore in Frameworks */ = {isa = PBXBuildFile; productRef = 59608AA5BFABAB0129A211A1 /* KiraKanitCore */; };
+		24AD1E22859353C33D4CD6B6 /* UploadQueueManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 365FD07339892883463408E2 /* UploadQueueManager.swift */; };
 		2BE7873A549F182ADA857DEC /* SecondaryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47381E5A73223BFC5C3CD7EE /* SecondaryViews.swift */; };
 		356DE575746906FB70E6F15C /* source_serif_4_600.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 2CFE2B4CAA8373BBC95B706E /* source_serif_4_600.ttf */; };
 		3A8DDC9A862BE53A96C7DDC0 /* KiraKanitCore in Frameworks */ = {isa = PBXBuildFile; productRef = B616671B18BEE5159B72F1FC /* KiraKanitCore */; };
@@ -48,6 +49,7 @@
 		1836C8AD616F164463BD7268 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		2CFE2B4CAA8373BBC95B706E /* source_serif_4_600.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = source_serif_4_600.ttf; sourceTree = "<group>"; };
 		3475AC15F5758382B8A790DD /* MeterOcrExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeterOcrExtractor.swift; sourceTree = "<group>"; };
+		365FD07339892883463408E2 /* UploadQueueManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UploadQueueManager.swift; sourceTree = "<group>"; };
 		37E2400DDF7A1D4C41FA65F1 /* KiraKanitAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KiraKanitAppTests.swift; sourceTree = "<group>"; };
 		442D4DB2ED1ECD40A31FE040 /* GuidedCaptureView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuidedCaptureView.swift; sourceTree = "<group>"; };
 		466C57E577836B750F45429B /* DamageAndMetersViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DamageAndMetersViews.swift; sourceTree = "<group>"; };
@@ -146,6 +148,7 @@
 			children = (
 				3475AC15F5758382B8A790DD /* MeterOcrExtractor.swift */,
 				1253941EBD26FF9487EAC1C4 /* Models.swift */,
+				365FD07339892883463408E2 /* UploadQueueManager.swift */,
 			);
 			path = Data;
 			sourceTree = "<group>";
@@ -302,6 +305,7 @@
 				B0F711A6617AD9F7C5821633 /* RootView.swift in Sources */,
 				2BE7873A549F182ADA857DEC /* SecondaryViews.swift in Sources */,
 				6D159FF44C4E9D1B9C248DB3 /* Tokens.swift in Sources */,
+				24AD1E22859353C33D4CD6B6 /* UploadQueueManager.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

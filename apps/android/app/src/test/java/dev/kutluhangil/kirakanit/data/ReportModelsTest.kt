@@ -76,4 +76,31 @@ class ReportModelsTest {
         val withMeter = repo.updateMeter(demo.id, dev.kutluhangil.kirakanit.core.integrity.MeterKind.GAS, parsed!!, true)
         assertEquals("001402,5", withMeter!!.meters.first { it.kind == dev.kutluhangil.kirakanit.core.integrity.MeterKind.GAS }.value)
     }
+
+    @Test
+    fun faz4UploadQueueResumesAfterNetworkDisconnect() {
+        val stateFile = java.io.File.createTempFile("kk-upload-queue-", ".json")
+        stateFile.deleteOnExit()
+        val m1 = MediaRecord("m1", "r1", "wide", sha256 = IntegrityEngine.sha256Hex("1".toByteArray()))
+        val m2 = MediaRecord("m2", "r1", "walls", sha256 = IntegrityEngine.sha256Hex("2".toByteArray()))
+
+        val q1 = UploadQueueManager(stateFile)
+        q1.enqueue("rep-1", m1)
+        q1.enqueue("rep-1", m2)
+
+        q1.processQueue { job ->
+            if (job.mediaId == "m2") Result.failure(IllegalStateException("offline"))
+            else Result.success("2026-03-03T07:42:00Z")
+        }
+        assertEquals(1, q1.pendingCount)
+        assertEquals(UploadJobState.COMPLETED, q1.jobs[0].state)
+        assertEquals(UploadJobState.FAILED, q1.jobs[1].state)
+
+        val q2 = UploadQueueManager(stateFile)
+        q2.processQueue { Result.success("2026-03-03T07:45:00Z") }
+        assertEquals(0, q2.pendingCount)
+        assertEquals(1, q2.jobs[0].attemptCount)
+        assertEquals(2, q2.jobs[1].attemptCount)
+        assertEquals(UploadJobState.COMPLETED, q2.jobs[1].state)
+    }
 }
