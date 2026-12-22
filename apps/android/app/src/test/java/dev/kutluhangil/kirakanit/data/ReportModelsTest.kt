@@ -103,4 +103,27 @@ class ReportModelsTest {
         assertEquals(2, q2.jobs[1].attemptCount)
         assertEquals(UploadJobState.COMPLETED, q2.jobs[1].state)
     }
+
+    @Test
+    fun faz5ApprovedVersionLocksAndChangeOpensNewVersion() {
+        val repo = ReportRepository()
+        val v1 = repo.reports.first()
+        val locked = repo.recordApproval(
+            reportId = v1.id,
+            partyName = "Mehmet Özdemir",
+            decision = "approved",
+            verifiedEmail = "mehmet@ornek.tr",
+            ipAddress = "88.241.17.92"
+        )
+        assertNotNull(locked)
+        assertEquals(ReportStatus.LOCKED, locked!!.status)
+        // Mutating locked report must fail
+        assertEquals(null, repo.addCustomRoom(v1.id, "Depo"))
+
+        val v2 = repo.createNewVersion(v1.id)
+        assertNotNull(v2)
+        assertEquals(2, v2!!.version)
+        assertEquals(ReportStatus.DRAFT, v2.status)
+        assertNotNull(repo.addCustomRoom(v2.id, "Depo"))
+    }
 }

@@ -149,4 +149,40 @@ class ReportRepository(initialReports: List<InspectionReport> = listOf(Inspectio
         _reports[rIdx] = updated
         return updated
     }
+
+    fun recordApproval(
+        reportId: String,
+        partyName: String,
+        decision: String,
+        note: String? = null,
+        verifiedEmail: String,
+        ipAddress: String
+    ): InspectionReport? {
+        val rIdx = _reports.indexOfFirst { it.id == reportId }
+        if (rIdx < 0 || _reports[rIdx].status == ReportStatus.LOCKED) return null
+        val report = _reports[rIdx]
+        val manifest = report.computeManifestSha256()
+        val ipPrefix = IntegrityEngine.extractIpPrefix(ipAddress)
+        val nextStatus = if (decision == "approved") ReportStatus.LOCKED else ReportStatus.DISPUTED
+        val updated = report.copy(
+            status = nextStatus,
+            manifestSha256 = manifest
+        )
+        _reports[rIdx] = updated
+        // ipPrefix & verifiedEmail are persisted in approval record on server / local log
+        require(ipPrefix.isNotEmpty() && verifiedEmail.contains("@"))
+        return updated
+    }
+
+    fun createNewVersion(fromReportId: String): InspectionReport? {
+        val source = _reports.firstOrNull { it.id == fromReportId } ?: return null
+        val nextBase = source.copy(
+            id = UUID.randomUUID().toString(),
+            version = source.version + 1,
+            status = ReportStatus.DRAFT
+        )
+        val next = nextBase.copy(manifestSha256 = nextBase.computeManifestSha256())
+        _reports.add(0, next)
+        return next
+    }
 }

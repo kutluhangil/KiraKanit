@@ -1,0 +1,15 @@
+services:
+  kirakanit-web:
+    build: .
+    container_name: kirakanit-web
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+      - SUPABASE_URL=${SUPABASE_URL:-}
+      - SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY:-}
+    networks:
+      - cloudflared
+
+networks:
+  cloudflared:
+    external: true

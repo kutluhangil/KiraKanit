@@ -139,4 +139,36 @@ final class KiraKanitAppTests: XCTestCase {
         XCTAssertEqual(queue2.jobs[1].attemptCount, 2, "Failed media retries and succeeds")
         XCTAssertEqual(queue2.jobs[1].state, .completed)
     }
+
+    func testFaz5LockedReportCannotBeMutatedAndOpensNewVersion() {
+        let store = KiraKanitStore(storageURL: nil, loadDemoIfEmpty: true)
+        guard let report = store.activeReport, let firstRoom = report.rooms.first else {
+            return XCTFail("Expected demo report")
+        }
+
+        let approval = store.recordApproval(
+            reportId: report.id,
+            partyName: "Mehmet Özdemir",
+            decision: "approved",
+            verifiedEmail: "MEHMET@ornek.tr",
+            ipAddress: "88.241.17.92"
+        )
+        XCTAssertNotNil(approval)
+        XCTAssertEqual(approval?.ipPrefix, "88.241")
+        XCTAssertEqual(approval?.verifiedEmail, "mehmet@ornek.tr")
+        XCTAssertEqual(store.activeReport?.status, .locked)
+
+        // Mutations on a locked report MUST be rejected
+        XCTAssertNil(store.addCustomRoom(reportId: report.id, name: "Depo"))
+        XCTAssertNil(store.addCapturedMedia(reportId: report.id, roomId: firstRoom.id, stepKey: "wide", rawBytes: Data("x".utf8)))
+
+        // Opening a new version preserves v1 locked and creates editable v2 draft
+        let v2 = store.createNewVersion(fromReportId: report.id)
+        XCTAssertNotNil(v2)
+        XCTAssertEqual(v2?.version, 2)
+        XCTAssertEqual(v2?.status, .draft)
+        XCTAssertEqual(store.reports.count, 2)
+        XCTAssertEqual(store.reports.first(where: { $0.id == report.id })?.status, .locked)
+        XCTAssertNotNil(store.addCustomRoom(reportId: v2!.id, name: "Depo"))
+    }
 }

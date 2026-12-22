@@ -455,6 +455,71 @@ public final class KiraKanitStore {
         save()
     }
 
+    @discardableResult
+    public func recordApproval(
+        reportId: String,
+        partyName: String,
+        decision: String,
+        note: String? = nil,
+        verifiedEmail: String,
+        ipAddress: String
+    ) -> ApprovalRecord? {
+        guard let rIdx = reports.firstIndex(where: { $0.id == reportId }),
+              reports[rIdx].status != .locked
+        else { return nil }
+        let manifest = reports[rIdx].computeCurrentManifest()
+        reports[rIdx].manifestSha256 = manifest
+        let approval = ApprovalRecord(
+            partyName: partyName,
+            decision: decision,
+            note: note,
+            verifiedEmail: verifiedEmail.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+            ipPrefix: IntegrityEngine.extractIpPrefix(ipAddress),
+            manifestSha256: manifest
+        )
+        reports[rIdx].approvals.append(approval)
+        if decision == "approved" {
+            reports[rIdx].status = .locked
+            reports[rIdx].lockedAt = Date()
+        } else {
+            reports[rIdx].status = .disputed
+        }
+        save()
+        return approval
+    }
+
+    /// Creates a new editable version (v+1) from a locked/approved report while preserving the original locked version.
+    @discardableResult
+    public func createNewVersion(fromReportId: String) -> InspectionReport? {
+        guard let source = reports.first(where: { $0.id == fromReportId }) else { return nil }
+        var next = source
+        next = InspectionReport(
+            id: UUID().uuidString,
+            propertyLabel: source.propertyLabel,
+            addressText: source.addressText,
+            city: source.city,
+            floorUnit: source.floorUnit,
+            kind: source.kind,
+            basedOnReportId: source.basedOnReportId,
+            version: source.version + 1,
+            status: .draft,
+            manifestSha256: nil,
+            lockedAt: nil,
+            createdAt: Date(),
+            parties: source.parties,
+            rooms: source.rooms,
+            meters: source.meters,
+            fixtures: source.fixtures,
+            keyCount: source.keyCount,
+            approvals: []
+        )
+        next.manifestSha256 = next.computeCurrentManifest()
+        reports.insert(next, at: 0)
+        selectedReportId = next.id
+        save()
+        return next
+    }
+
     public func save() {
         guard let url = storageURL else { return }
         let payload = PersistedState(
