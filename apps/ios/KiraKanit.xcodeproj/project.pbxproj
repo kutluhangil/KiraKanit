@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		031CB8046F8690121A476713 /* MeterOcrExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3475AC15F5758382B8A790DD /* MeterOcrExtractor.swift */; };
 		09165754751C4EFD5424AF26 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1253941EBD26FF9487EAC1C4 /* Models.swift */; };
 		11871847CB6A3D4F061DB53E /* KiraKanitCore in Frameworks */ = {isa = PBXBuildFile; productRef = 59608AA5BFABAB0129A211A1 /* KiraKanitCore */; };
 		2BE7873A549F182ADA857DEC /* SecondaryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47381E5A73223BFC5C3CD7EE /* SecondaryViews.swift */; };
@@ -23,6 +24,7 @@
 		7DBF65A5FB2EC1013BB494E0 /* inter_400.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9703AF367DE593EF0D839488 /* inter_400.ttf */; };
 		84A68F02D64B81B1026745DF /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 8FD277C2465C03241C7F249F /* Assets.xcassets */; };
 		9059006A4B9DCB5759C0A3B3 /* PropertyFormView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60CD82B455EDC6D817087136 /* PropertyFormView.swift */; };
+		9DBE03E8EDD66A4C359A2311 /* DamageAndMetersViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 466C57E577836B750F45429B /* DamageAndMetersViews.swift */; };
 		B0F711A6617AD9F7C5821633 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1836C8AD616F164463BD7268 /* RootView.swift */; };
 		B465667F34422D3EA3A13334 /* inter_500.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 93AFEE523D934B888C092418 /* inter_500.ttf */; };
 		DE8F704A7045FBD97EC20F09 /* ReportOverviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7DE8E8D662F6DD8E14BE3B4 /* ReportOverviewView.swift */; };
@@ -45,8 +47,10 @@
 		1253941EBD26FF9487EAC1C4 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		1836C8AD616F164463BD7268 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		2CFE2B4CAA8373BBC95B706E /* source_serif_4_600.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = source_serif_4_600.ttf; sourceTree = "<group>"; };
+		3475AC15F5758382B8A790DD /* MeterOcrExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeterOcrExtractor.swift; sourceTree = "<group>"; };
 		37E2400DDF7A1D4C41FA65F1 /* KiraKanitAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KiraKanitAppTests.swift; sourceTree = "<group>"; };
 		442D4DB2ED1ECD40A31FE040 /* GuidedCaptureView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuidedCaptureView.swift; sourceTree = "<group>"; };
+		466C57E577836B750F45429B /* DamageAndMetersViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DamageAndMetersViews.swift; sourceTree = "<group>"; };
 		47381E5A73223BFC5C3CD7EE /* SecondaryViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecondaryViews.swift; sourceTree = "<group>"; };
 		4E8049EAFC7731F1786BCF19 /* KiraKanitCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = KiraKanitCore; path = Packages/KiraKanitCore; sourceTree = SOURCE_ROOT; };
 		57A7428E1F272BC50BC10BE0 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -140,6 +144,7 @@
 		9EA5A4FA741F230EA6A87D6C /* Data */ = {
 			isa = PBXGroup;
 			children = (
+				3475AC15F5758382B8A790DD /* MeterOcrExtractor.swift */,
 				1253941EBD26FF9487EAC1C4 /* Models.swift */,
 			);
 			path = Data;
@@ -156,6 +161,7 @@
 		C597AA88E842F829CDFA811B /* Features */ = {
 			isa = PBXGroup;
 			children = (
+				466C57E577836B750F45429B /* DamageAndMetersViews.swift */,
 				442D4DB2ED1ECD40A31FE040 /* GuidedCaptureView.swift */,
 				60CD82B455EDC6D817087136 /* PropertyFormView.swift */,
 				B7DE8E8D662F6DD8E14BE3B4 /* ReportOverviewView.swift */,
@@ -285,9 +291,11 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				9DBE03E8EDD66A4C359A2311 /* DamageAndMetersViews.swift in Sources */,
 				71FBCC999199DA6A012B9B58 /* GuidedCaptureView.swift in Sources */,
 				FC61263357FC16C08C5F4806 /* KiraKanitApp.swift in Sources */,
 				41AC2CFCB34A84D290CA8F8E /* KiraKanitTheme.swift in Sources */,
+				031CB8046F8690121A476713 /* MeterOcrExtractor.swift in Sources */,
 				09165754751C4EFD5424AF26 /* Models.swift in Sources */,
 				9059006A4B9DCB5759C0A3B3 /* PropertyFormView.swift in Sources */,
 				DE8F704A7045FBD97EC20F09 /* ReportOverviewView.swift in Sources */,

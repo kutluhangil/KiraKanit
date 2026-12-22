@@ -8,6 +8,8 @@ public struct ReportOverviewView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showPropertyForm = false
     @State private var captureRoomTarget: RoomRecord?
+    @State private var annotateTarget: (roomId: String, media: MediaRecord)?
+    @State private var showDamagesAndMeters = false
     @State private var showAddRoomPrompt = false
     @State private var customRoomName = ""
 
@@ -61,7 +63,38 @@ public struct ReportOverviewView: View {
         }
         .fullScreenCover(item: $captureRoomTarget) { room in
             if let report = store.activeReport {
-                GuidedCaptureView(store: store, reportId: report.id, roomId: room.id)
+                GuidedCaptureView(
+                    store: store,
+                    reportId: report.id,
+                    roomId: room.id,
+                    onAnnotateLastPhoto: { media in
+                        captureRoomTarget = nil
+                        annotateTarget = (room.id, media)
+                    }
+                )
+            }
+        }
+        .sheet(isPresented: Binding(
+            get: { annotateTarget != nil },
+            set: { if !$0 { annotateTarget = nil } }
+        )) {
+            if let target = annotateTarget, let report = store.activeReport {
+                DamageAnnotationView(
+                    store: store,
+                    reportId: report.id,
+                    roomId: target.roomId,
+                    media: target.media
+                )
+            }
+        }
+        .sheet(isPresented: $showDamagesAndMeters) {
+            NavigationStack {
+                DamagesAndMetersView(store: store)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Kapat") { showDamagesAndMeters = false }
+                        }
+                    }
             }
         }
         .alert("Özel oda ekle", isPresented: $showAddRoomPrompt) {
@@ -180,12 +213,21 @@ public struct ReportOverviewView: View {
                     .font(KiraKanitFont.body(KiraKanitTokens.Typography.sectionTitleSize, weight: .bold, relativeTo: .title3))
                     .foregroundStyle(KiraKanitTokens.Colors.ink(for: scheme))
                 Spacer()
-                Button {
-                    showAddRoomPrompt = true
-                } label: {
-                    Label("Oda ekle", systemImage: "plus")
-                        .font(KiraKanitFont.body(13, weight: .semibold))
-                        .foregroundStyle(KiraKanitTokens.Colors.primary(for: scheme))
+                HStack(spacing: 12) {
+                    Button {
+                        showDamagesAndMeters = true
+                    } label: {
+                        Label("Hasar & Sayaç", systemImage: "gauge.with.needle")
+                            .font(KiraKanitFont.body(13, weight: .semibold))
+                            .foregroundStyle(KiraKanitTokens.Colors.pendingText(for: scheme))
+                    }
+                    Button {
+                        showAddRoomPrompt = true
+                    } label: {
+                        Label("Oda ekle", systemImage: "plus")
+                            .font(KiraKanitFont.body(13, weight: .semibold))
+                            .foregroundStyle(KiraKanitTokens.Colors.primary(for: scheme))
+                    }
                 }
             }
 

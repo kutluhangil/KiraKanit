@@ -49,4 +49,31 @@ class ReportModelsTest {
         assertEquals(9, latest.completedRoomCount)
         assertEquals(64, latest.manifestSha256.length)
     }
+
+    @Test
+    fun faz3DamageAnnotationAndMeterOcrWorkConsistently() {
+        val repo = ReportRepository()
+        val demo = repo.reports.first()
+        val mutfak = demo.rooms.first { it.name == "Mutfak" }
+        val mediaId = mutfak.media.first().id
+
+        val updated = repo.addDamage(
+            reportId = demo.id,
+            roomId = mutfak.id,
+            mediaId = mediaId,
+            circle = dev.kutluhangil.kirakanit.core.integrity.NormalizedCircle(0.72, 0.28, 0.11),
+            note = "Davlumbaz lambası çalışmıyor",
+            severity = dev.kutluhangil.kirakanit.core.integrity.DamageSeverity.NOT_WORKING
+        )
+        assertNotNull(updated)
+        assertEquals(2, updated!!.rooms.first { it.name == "Mutfak" }.damages.size)
+
+        val parsed = dev.kutluhangil.kirakanit.core.integrity.MeterOcrParser.extractReading(
+            listOf("DOĞALGAZ SAYACI", "001402,5 m3", "No 41")
+        )
+        assertEquals("001402,5", parsed)
+
+        val withMeter = repo.updateMeter(demo.id, dev.kutluhangil.kirakanit.core.integrity.MeterKind.GAS, parsed!!, true)
+        assertEquals("001402,5", withMeter!!.meters.first { it.kind == dev.kutluhangil.kirakanit.core.integrity.MeterKind.GAS }.value)
+    }
 }

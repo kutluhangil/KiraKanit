@@ -69,4 +69,38 @@ final class KiraKanitAppTests: XCTestCase {
         XCTAssertEqual(store.activeReport?.completedRoomCount, 9)
         XCTAssertEqual(store.activeReport?.manifestSha256?.count, 64)
     }
+
+    func testFaz3DamageAnnotationAndMeterOcrExtraction() {
+        let store = KiraKanitStore(storageURL: nil, loadDemoIfEmpty: true)
+        guard let report = store.activeReport,
+              let mutfak = report.rooms.first(where: { $0.name == "Mutfak" }),
+              let firstMedia = mutfak.media.first else {
+            return XCTFail("Expected Mutfak media")
+        }
+
+        let circle = NormalizedCircle(centerX: 0.72, centerY: 0.28, radius: 0.11)
+        let added = store.addDamage(
+            reportId: report.id,
+            roomId: mutfak.id,
+            mediaId: firstMedia.id,
+            circle: circle,
+            note: "Davlumbaz lambası çalışmıyor",
+            severity: .notWorking,
+            existedAtMoveIn: false
+        )
+        XCTAssertNotNil(added)
+        XCTAssertEqual(added?.circle, circle)
+
+        // Verify normalized projection consistency across phone & iPhone Duo inner screen
+        let phone = circle.project(width: 390, height: 520)
+        let duo = circle.project(width: 1180, height: 844)
+        XCTAssertEqual(phone.x / 390, duo.x / 1180, accuracy: 0.0001)
+        XCTAssertEqual(phone.y / 520, duo.y / 844, accuracy: 0.0001)
+
+        // Verify Meter OCR parser
+        let parsed = MeterOcrExtractor.extractReading(from: ["ELEKTRİK SAYACI", "T1: 14820.4 kWh", "Seri 92"])
+        XCTAssertEqual(parsed, "14820.4")
+        store.updateMeter(reportId: report.id, kind: .electric, value: parsed ?? "", ocrConfirmed: true)
+        XCTAssertEqual(store.activeReport?.meters.first(where: { $0.kind == .electric })?.value, "14820.4")
+    }
 }
