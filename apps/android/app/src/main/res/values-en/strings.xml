@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GENERATED FILE — DO NOT EDIT. Source: shared/strings/*.json -->
+<resources>
+    <string name="app_name">KiraKanıt</string>
+    <string name="section_my_reports">MY REPORTS</string>
+    <string name="tab_report">Report</string>
+    <string name="tab_rooms">Rooms</string>
+    <string name="tab_compare">Compare</string>
+    <string name="tab_settings">Settings</string>
+    <string name="onboarding_headline">Document the property at move-in so your evidence is ready at move-out.</string>
+    <string name="onboarding_disclaimer">KiraKanıt does not issue a legal deed; it creates a timestamped, tamper-evident record.</string>
+    <string name="onboarding_cta">Start move-in report</string>
+    <string name="onboarding_skip_demo">Explore sample report</string>
+    <string name="report_kind_move_in">Move-in report</string>
+    <string name="report_kind_move_out">Move-out report</string>
+    <string name="chip_move_in">Move-in</string>
+    <string name="chip_move_out">Move-out</string>
+    <string name="chip_compare">Compare</string>
+    <string name="status_awaiting_landlord">Awaiting landlord approval</string>
+    <string name="status_locked_approved">Approved by both parties · Locked</string>
+    <string name="status_disputed">Dispute note added</string>
+    <string name="status_draft">Draft · Capture in progress</string>
+    <string name="room_status_done">Done</string>
+    <string name="room_status_missing">Missing</string>
+    <string name="room_not_captured">Not captured yet</string>
+    <string name="action_capture_room">Capture room</string>
+    <string name="action_add_damage">Add damage</string>
+    <string name="action_send_counterparty">Send for approval</string>
+    <string name="action_export_pdf">Export PDF report</string>
+    <string name="action_new_property">Add property</string>
+    <string name="action_create_move_out">Start move-out report</string>
+    <string name="compare_header">COMPARE</string>
+    <string name="compare_move_in_photo">Move-in photo</string>
+    <string name="compare_move_out_photo">Move-out photo</string>
+    <string name="compare_existed_badge">Existed at move-in</string>
+    <string name="integrity_footer_note">Each photo\'s SHA-256 fingerprint and server timestamp are written to the report. Both approvals appear on the final PDF page.</string>
+    <string name="settings_account">Account &amp; Backup</string>
+    <string name="settings_retention">Data retention</string>
+    <string name="settings_retention_default">Ask 3 years after move-out</string>
+    <string name="settings_privacy">Privacy &amp; KVKK</string>
+    <string name="settings_export">Export my data</string>
+    <string name="settings_delete">Delete account and records</string>
+    <string name="meters_title">Meters</string>
+    <string name="meters_subtitle">Electric, water, gas</string>
+    <string name="fixtures_title">Fixtures &amp; Keys</string>
+    <string name="damages_title">Damage list</string>
+    <string name="legal_not_advice">This record is not legal advice.</string>
+</resources>

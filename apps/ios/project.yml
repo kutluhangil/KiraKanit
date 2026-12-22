@@ -1,0 +1,73 @@
+name: KiraKanit
+options:
+  bundleIdPrefix: dev.kutluhangil
+  deploymentTarget:
+    iOS: "26.0"
+  xcodeVersion: "27.3"
+  defaultConfig: Debug
+
+packages:
+  KiraKanitCore:
+    path: Packages/KiraKanitCore
+
+targets:
+  KiraKanit:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - path: DesignSystem
+      - path: Data
+      - path: Features
+    dependencies:
+      - package: KiraKanitCore
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: KiraKanıt
+        CFBundleShortVersionString: "1.0.0"
+        CFBundleVersion: "1"
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+        UIApplicationSupportsIndirectInputEvents: true
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIAppFonts:
+          - source_serif_4_600.ttf
+          - source_serif_4_700.ttf
+          - inter_400.ttf
+          - inter_500.ttf
+          - inter_600.ttf
+          - inter_700.ttf
+        NSCameraUsageDescription: "Oda fotoğrafı, video ve sayaç çekimi için kamera erişimi gerekir."
+        NSPhotoLibraryUsageDescription: "Mevcut daire fotoğraflarını tutanağa eklemek için fotoğraf arşivi erişimi gerekir."
+        NSLocationWhenInUseUsageDescription: "İsteğe bağlı olarak tutanağa yalnız il/ilçe düzeyinde konum bilgisi eklemek için kullanılır."
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.kutluhangil.kirakanit
+        SWIFT_VERSION: "6.0"
+        SWIFT_STRICT_CONCURRENCY: complete
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+
+  KiraKanitTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: KiraKanit
+      - package: KiraKanitCore
+    settings:
+      base:
+        SWIFT_VERSION: "6.0"
+        SWIFT_STRICT_CONCURRENCY: complete
+        GENERATE_INFOPLIST_FILE: YES

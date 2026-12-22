@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GENERATED FILE — DO NOT EDIT. Source: shared/strings/*.json -->
+<resources>
+    <string name="app_name">KiraKanıt</string>
+    <string name="section_my_reports">TUTANAKLARIM</string>
+    <string name="tab_report">Tutanak</string>
+    <string name="tab_rooms">Odalar</string>
+    <string name="tab_compare">Karşılaştır</string>
+    <string name="tab_settings">Ayarlar</string>
+    <string name="onboarding_headline">Eve girerken evin halini kaydet, çıkarken kanıtın hazır olsun.</string>
+    <string name="onboarding_disclaimer">KiraKanıt bir hukuki belge üretmez; tarihli ve değiştirilemez kayıt tutar.</string>
+    <string name="onboarding_cta">Giriş tutanağı başlat</string>
+    <string name="onboarding_skip_demo">Örnek tutanağı incele</string>
+    <string name="report_kind_move_in">Giriş tutanağı</string>
+    <string name="report_kind_move_out">Çıkış tutanağı</string>
+    <string name="chip_move_in">Giriş</string>
+    <string name="chip_move_out">Çıkış</string>
+    <string name="chip_compare">Karşılaştır</string>
+    <string name="status_awaiting_landlord">Ev sahibinin onayı bekleniyor</string>
+    <string name="status_locked_approved">İki taraf onayladı · Kilitli</string>
+    <string name="status_disputed">İtiraz notu eklendi</string>
+    <string name="status_draft">Taslak · Çekim sürüyor</string>
+    <string name="room_status_done">Tamam</string>
+    <string name="room_status_missing">Eksik</string>
+    <string name="room_not_captured">Henüz çekilmedi</string>
+    <string name="action_capture_room">Oda çek</string>
+    <string name="action_add_damage">Hasar ekle</string>
+    <string name="action_send_counterparty">Karşı tarafa gönder</string>
+    <string name="action_export_pdf">PDF tutanak oluştur</string>
+    <string name="action_new_property">Yeni mülk ekle</string>
+    <string name="action_create_move_out">Çıkış tutanağı başlat</string>
+    <string name="compare_header">KARŞILAŞTIR</string>
+    <string name="compare_move_in_photo">Giriş fotoğrafı</string>
+    <string name="compare_move_out_photo">Çıkış fotoğrafı</string>
+    <string name="compare_existed_badge">Girişte vardı</string>
+    <string name="integrity_footer_note">Her fotoğrafın parmak izi (SHA-256) ve sunucu saati tutanağa yazılır. İki tarafın onayı PDF\'in son sayfasında.</string>
+    <string name="settings_account">Hesap ve Yedekleme</string>
+    <string name="settings_retention">Veri saklama süresi</string>
+    <string name="settings_retention_default">Çıkıştan 3 yıl sonra sor</string>
+    <string name="settings_privacy">Gizlilik ve KVKK</string>
+    <string name="settings_export">Verilerimi dışa aktar</string>
+    <string name="settings_delete">Hesabı ve kayıtları sil</string>
+    <string name="meters_title">Sayaçlar</string>
+    <string name="meters_subtitle">Elektrik, su, doğalgaz</string>
+    <string name="fixtures_title">Demirbaşlar ve Anahtarlar</string>
+    <string name="damages_title">Hasar listesi</string>
+    <string name="legal_not_advice">Bu kayıt bir hukuki görüş değildir.</string>
+</resources>

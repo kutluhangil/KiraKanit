@@ -1,0 +1,405 @@
+import Foundation
+import KiraKanitCore
+import Observation
+
+public struct PartyMember: Identifiable, Codable, Equatable, Sendable {
+    public let id: String
+    public var name: String
+    public var role: PartyRole
+    public var contactHint: String
+
+    public init(id: String = UUID().uuidString, name: String, role: PartyRole, contactHint: String = "") {
+        self.id = id
+        self.name = name
+        self.role = role
+        self.contactHint = contactHint
+    }
+}
+
+public struct DamageRecord: Identifiable, Codable, Equatable, Sendable {
+    public let id: String
+    public let mediaId: String
+    public var circle: NormalizedCircle
+    public var note: String
+    public var severity: DamageSeverity
+    public var existedAtMoveIn: Bool
+
+    public init(
+        id: String = UUID().uuidString,
+        mediaId: String,
+        circle: NormalizedCircle = NormalizedCircle(centerX: 0.5, centerY: 0.5, radius: 0.14),
+        note: String,
+        severity: DamageSeverity,
+        existedAtMoveIn: Bool = false
+    ) {
+        self.id = id
+        self.mediaId = mediaId
+        self.circle = circle
+        self.note = note
+        self.severity = severity
+        self.existedAtMoveIn = existedAtMoveIn
+    }
+}
+
+public struct MediaRecord: Identifiable, Codable, Equatable, Sendable {
+    public let id: String
+    public let roomId: String
+    public let stepKey: String
+    public let kind: String // "photo" | "video"
+    public let localFilename: String
+    public let sha256: String
+    public let capturedAtDevice: Date
+    public var receivedAtServer: Date?
+    public var width: Int
+    public var height: Int
+    public var uploaded: Bool
+
+    public init(
+        id: String = UUID().uuidString,
+        roomId: String,
+        stepKey: String,
+        kind: String = "photo",
+        localFilename: String = "",
+        sha256: String,
+        capturedAtDevice: Date = Date(),
+        receivedAtServer: Date? = nil,
+        width: Int = 1200,
+        height: Int = 900,
+        uploaded: Bool = false
+    ) {
+        self.id = id
+        self.roomId = roomId
+        self.stepKey = stepKey
+        self.kind = kind
+        self.localFilename = localFilename
+        self.sha256 = sha256
+        self.capturedAtDevice = capturedAtDevice
+        self.receivedAtServer = receivedAtServer
+        self.width = width
+        self.height = height
+        self.uploaded = uploaded
+    }
+}
+
+public struct RoomRecord: Identifiable, Codable, Equatable, Sendable {
+    public let id: String
+    public var name: String
+    public var sort: Int
+    public var isMetersArea: Bool
+    public var media: [MediaRecord]
+    public var damages: [DamageRecord]
+
+    public var isCompleted: Bool { !media.isEmpty }
+    public var photoCount: Int { media.count }
+    public var noteCount: Int { damages.count }
+
+    public init(
+        id: String = UUID().uuidString,
+        name: String,
+        sort: Int,
+        isMetersArea: Bool = false,
+        media: [MediaRecord] = [],
+        damages: [DamageRecord] = []
+    ) {
+        self.id = id
+        self.name = name
+        self.sort = sort
+        self.isMetersArea = isMetersArea
+        self.media = media
+        self.damages = damages
+    }
+}
+
+public struct MeterReading: Identifiable, Codable, Equatable, Sendable {
+    public let id: String
+    public var kind: MeterKind
+    public var value: String
+    public var mediaId: String?
+    public var ocrConfirmed: Bool
+
+    public init(
+        id: String = UUID().uuidString,
+        kind: MeterKind,
+        value: String = "",
+        mediaId: String? = nil,
+        ocrConfirmed: Bool = false
+    ) {
+        self.id = id
+        self.kind = kind
+        self.value = value
+        self.mediaId = mediaId
+        self.ocrConfirmed = ocrConfirmed
+    }
+}
+
+public struct ApprovalRecord: Identifiable, Codable, Equatable, Sendable {
+    public let id: String
+    public let partyName: String
+    public let decision: String // "approved" | "disputed"
+    public let note: String?
+    public let verifiedEmail: String
+    public let ipPrefix: String
+    public let manifestSha256: String
+    public let decidedAt: Date
+
+    public init(
+        id: String = UUID().uuidString,
+        partyName: String,
+        decision: String,
+        note: String? = nil,
+        verifiedEmail: String,
+        ipPrefix: String,
+        manifestSha256: String,
+        decidedAt: Date = Date()
+    ) {
+        self.id = id
+        self.partyName = partyName
+        self.decision = decision
+        self.note = note
+        self.verifiedEmail = verifiedEmail
+        self.ipPrefix = ipPrefix
+        self.manifestSha256 = manifestSha256
+        self.decidedAt = decidedAt
+    }
+}
+
+public struct InspectionReport: Identifiable, Codable, Equatable, Sendable {
+    public let id: String
+    public var propertyLabel: String
+    public var addressText: String
+    public var city: String
+    public var floorUnit: String
+    public var kind: ReportKind
+    public var basedOnReportId: String?
+    public var version: Int
+    public var status: ReportStatus
+    public var manifestSha256: String?
+    public var lockedAt: Date?
+    public var createdAt: Date
+    public var parties: [PartyMember]
+    public var rooms: [RoomRecord]
+    public var meters: [MeterReading]
+    public var fixtures: [String]
+    public var keyCount: Int
+    public var approvals: [ApprovalRecord]
+
+    public var completedRoomCount: Int {
+        rooms.filter(\.isCompleted).count
+    }
+
+    public var totalRoomCount: Int {
+        rooms.count
+    }
+
+    public var allDamages: [(roomName: String, damage: DamageRecord)] {
+        rooms.flatMap { room in
+            room.damages.map { (room.name, $0) }
+        }
+    }
+
+    public func computeCurrentManifest() -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        let entries: [ManifestEntry] = rooms.flatMap { room in
+            room.media.map { media in
+                ManifestEntry(
+                    mediaId: media.id,
+                    roomId: room.id,
+                    roomSort: room.sort,
+                    stepKey: media.stepKey,
+                    sha256: media.sha256,
+                    capturedAtIsoUtc: formatter.string(from: media.capturedAtDevice)
+                )
+            }
+        }
+        return IntegrityEngine.computeManifestSha256(reportId: id, entries: entries)
+    }
+
+    public init(
+        id: String = UUID().uuidString,
+        propertyLabel: String,
+        addressText: String,
+        city: String = "İstanbul",
+        floorUnit: String = "",
+        kind: ReportKind = .moveIn,
+        basedOnReportId: String? = nil,
+        version: Int = 1,
+        status: ReportStatus = .draft,
+        manifestSha256: String? = nil,
+        lockedAt: Date? = nil,
+        createdAt: Date = Date(),
+        parties: [PartyMember] = [],
+        rooms: [RoomRecord] = InspectionReport.defaultRooms(),
+        meters: [MeterReading] = MeterKind.allCases.map { MeterReading(kind: $0) },
+        fixtures: [String] = [],
+        keyCount: Int = 2,
+        approvals: [ApprovalRecord] = []
+    ) {
+        self.id = id
+        self.propertyLabel = propertyLabel
+        self.addressText = addressText
+        self.city = city
+        self.floorUnit = floorUnit
+        self.kind = kind
+        self.basedOnReportId = basedOnReportId
+        self.version = version
+        self.status = status
+        self.manifestSha256 = manifestSha256
+        self.lockedAt = lockedAt
+        self.createdAt = createdAt
+        self.parties = parties
+        self.rooms = rooms
+        self.meters = meters
+        self.fixtures = fixtures
+        self.keyCount = keyCount
+        self.approvals = approvals
+    }
+
+    public static func defaultRooms() -> [RoomRecord] {
+        let names = ["Salon", "Mutfak", "Banyo", "Yatak 1", "Yatak 2", "Balkon", "Antre", "WC", "Sayaçlar"]
+        return names.enumerated().map { idx, name in
+            RoomRecord(name: name, sort: idx + 1, isMetersArea: name == "Sayaçlar")
+        }
+    }
+}
+
+@MainActor
+@Observable
+public final class KiraKanitStore {
+    public var reports: [InspectionReport]
+    public var selectedReportId: String?
+    public var selectedRoomId: String?
+    public var hasCompletedOnboarding: Bool
+    private let storageURL: URL?
+
+    public var activeReport: InspectionReport? {
+        if let id = selectedReportId, let found = reports.first(where: { $0.id == id }) {
+            return found
+        }
+        return reports.first
+    }
+
+    public init(storageURL: URL? = nil, loadDemoIfEmpty: Bool = true) {
+        self.storageURL = storageURL
+        if let url = storageURL,
+           let data = try? Data(contentsOf: url),
+           let decoded = try? JSONDecoder().decode(PersistedState.self, from: data),
+           !decoded.reports.isEmpty {
+            self.reports = decoded.reports
+            self.selectedReportId = decoded.selectedReportId ?? decoded.reports.first?.id
+            self.selectedRoomId = decoded.reports.first?.rooms.first?.id
+            self.hasCompletedOnboarding = decoded.hasCompletedOnboarding
+        } else if loadDemoIfEmpty {
+            let demo = KiraKanitStore.makeDemoReport()
+            self.reports = [demo]
+            self.selectedReportId = demo.id
+            self.selectedRoomId = demo.rooms.first(where: { $0.name == "Mutfak" })?.id ?? demo.rooms.first?.id
+            self.hasCompletedOnboarding = true
+        } else {
+            self.reports = []
+            self.selectedReportId = nil
+            self.selectedRoomId = nil
+            self.hasCompletedOnboarding = false
+        }
+    }
+
+    public static func defaultStorageURL() -> URL {
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return dir.appendingPathComponent("kirakanit-store-v1.json")
+    }
+
+    public func save() {
+        guard let url = storageURL else { return }
+        let payload = PersistedState(
+            reports: reports,
+            selectedReportId: selectedReportId,
+            hasCompletedOnboarding: hasCompletedOnboarding
+        )
+        if let encoded = try? JSONEncoder().encode(payload) {
+            try? encoded.write(to: url, options: .atomic)
+        }
+    }
+
+    private struct PersistedState: Codable {
+        let reports: [InspectionReport]
+        let selectedReportId: String?
+        let hasCompletedOnboarding: Bool
+    }
+
+    public static func makeDemoReport() -> InspectionReport {
+        let demoDate = ISO8601DateFormatter().date(from: "2026-03-03T07:42:00Z") ?? Date()
+        let salonMedia = (0..<14).map { idx in
+            let step = CaptureStep.standardSteps[idx % CaptureStep.standardSteps.count]
+            let hash = IntegrityEngine.sha256Hex(data: Data("salon-\(idx)".utf8))
+            return MediaRecord(id: "demo-salon-\(idx)", roomId: "r-salon", stepKey: step.key, sha256: hash, capturedAtDevice: demoDate, receivedAtServer: demoDate, uploaded: true)
+        }
+        let mutfakMedia = (0..<11).map { idx in
+            let step = CaptureStep.standardSteps[idx % CaptureStep.standardSteps.count]
+            let hash = IntegrityEngine.sha256Hex(data: Data("mutfak-\(idx)".utf8))
+            return MediaRecord(id: "demo-mutfak-\(idx)", roomId: "r-mutfak", stepKey: step.key, sha256: hash, capturedAtDevice: demoDate, receivedAtServer: demoDate, uploaded: true)
+        }
+        func simpleMedia(roomId: String, count: Int) -> [MediaRecord] {
+            (0..<count).map { idx in
+                let step = CaptureStep.standardSteps[idx % CaptureStep.standardSteps.count]
+                let hash = IntegrityEngine.sha256Hex(data: Data("\(roomId)-\(idx)".utf8))
+                return MediaRecord(id: "demo-\(roomId)-\(idx)", roomId: roomId, stepKey: step.key, sha256: hash, capturedAtDevice: demoDate, receivedAtServer: demoDate, uploaded: true)
+            }
+        }
+
+        let rooms: [RoomRecord] = [
+            RoomRecord(
+                id: "r-salon",
+                name: "Salon",
+                sort: 1,
+                media: salonMedia,
+                damages: [
+                    DamageRecord(mediaId: "demo-salon-1", circle: NormalizedCircle(centerX: 0.34, centerY: 0.58, radius: 0.12), note: "Pencere yanı parkede yüzeysel çizik", severity: .scratch, existedAtMoveIn: true),
+                    DamageRecord(mediaId: "demo-salon-2", circle: NormalizedCircle(centerX: 0.65, centerY: 0.42, radius: 0.10), note: "Klima alt duvarında boya lekesi", severity: .stain, existedAtMoveIn: true)
+                ]
+            ),
+            RoomRecord(
+                id: "r-mutfak",
+                name: "Mutfak",
+                sort: 2,
+                media: mutfakMedia,
+                damages: [
+                    DamageRecord(mediaId: "demo-mutfak-0", circle: NormalizedCircle(centerX: 0.28, centerY: 0.48, radius: 0.14), note: "Tezgâh sol köşede ince çizik", severity: .scratch, existedAtMoveIn: true)
+                ]
+            ),
+            RoomRecord(id: "r-banyo", name: "Banyo", sort: 3),
+            RoomRecord(id: "r-yatak1", name: "Yatak 1", sort: 4, media: simpleMedia(roomId: "r-yatak1", count: 6)),
+            RoomRecord(id: "r-yatak2", name: "Yatak 2", sort: 5, media: simpleMedia(roomId: "r-yatak2", count: 5)),
+            RoomRecord(id: "r-balkon", name: "Balkon", sort: 6, media: simpleMedia(roomId: "r-balkon", count: 4)),
+            RoomRecord(id: "r-antre", name: "Antre", sort: 7, media: simpleMedia(roomId: "r-antre", count: 4)),
+            RoomRecord(id: "r-wc", name: "WC", sort: 8, media: simpleMedia(roomId: "r-wc", count: 3)),
+            RoomRecord(id: "r-sayac", name: "Sayaçlar", sort: 9, isMetersArea: true)
+        ]
+
+        var report = InspectionReport(
+            id: "demo-kadikoy-giris",
+            propertyLabel: "Kadıköy daire",
+            addressText: "Caferağa Mah. Moda Cad. No:14/6 Kadıköy",
+            city: "İstanbul",
+            floorUnit: "Kat 3 · Daire 6",
+            kind: .moveIn,
+            version: 1,
+            status: .sent,
+            createdAt: demoDate,
+            parties: [
+                PartyMember(name: "Ayşe Yılmaz", role: .tenant, contactHint: "ayse@ornek.tr"),
+                PartyMember(name: "Mehmet Özdemir", role: .landlord, contactHint: "mehmet@ornek.tr")
+            ],
+            rooms: rooms,
+            meters: [
+                MeterReading(kind: .electric, value: "14820", ocrConfirmed: true),
+                MeterReading(kind: .water, value: "", ocrConfirmed: false),
+                MeterReading(kind: .gas, value: "", ocrConfirmed: false)
+            ],
+            fixtures: ["Kombi (çalışıyor)", "Ankastre ocak ve davlumbaz", "Salon perdeleri"],
+            keyCount: 3
+        )
+        report.manifestSha256 = report.computeCurrentManifest()
+        return report
+    }
+}

@@ -21,4 +21,6 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "KiraKanit"
+include(":app")
 include(":core:integrity")
+include(":core:designsystem")

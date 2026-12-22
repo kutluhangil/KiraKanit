@@ -1,0 +1,281 @@
+import KiraKanitCore
+import SwiftUI
+
+public struct ReportOverviewView: View {
+    @Bindable var store: KiraKanitStore
+    var onSelectRoom: (RoomRecord) -> Void
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var showCaptureNotice = false
+
+    public init(store: KiraKanitStore, onSelectRoom: @escaping (RoomRecord) -> Void = { _ in }) {
+        self.store = store
+        self.onSelectRoom = onSelectRoom
+    }
+
+    public var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            KiraKanitTokens.Colors.bg(for: scheme)
+                .ignoresSafeArea()
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: KiraKanitTokens.Spacing.md) {
+                    if let report = store.activeReport {
+                        headerRow(report: report)
+                        heroCard(report: report)
+                        roomsSection(report: report)
+                    } else {
+                        ContentUnavailableView(
+                            "Henüz tutanak yok",
+                            systemImage: "doc.text",
+                            description: Text("Giriş tutanağı başlatarak ilk mülkünüzü ekleyin.")
+                        )
+                    }
+                }
+                .padding(.horizontal, KiraKanitTokens.Spacing.lg)
+                .padding(.top, KiraKanitTokens.Spacing.sm)
+                .padding(.bottom, 96)
+            }
+
+            Button {
+                showCaptureNotice = true
+            } label: {
+                Image(systemName: "camera")
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 64, height: 64)
+            }
+            .kiraGlassCircle(tint: KiraKanitTokens.Colors.primary(for: scheme))
+            .accessibilityLabel("Oda çek")
+            .padding(.trailing, KiraKanitTokens.Spacing.lg)
+            .padding(.bottom, KiraKanitTokens.Spacing.md)
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .alert("Rehberli çekim", isPresented: $showCaptureNotice) {
+            Button("Tamam", role: .cancel) {}
+        } message: {
+            Text("Oda çekim akışı Faz 2 ile etkinleşir.")
+        }
+    }
+
+    private func headerRow(report: InspectionReport) -> some View {
+        HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("TUTANAKLARIM")
+                    .font(KiraKanitFont.body(13, weight: .semibold, relativeTo: .caption))
+                    .tracking(0.4)
+                    .foregroundStyle(KiraKanitTokens.Colors.muted(for: scheme))
+                Text(report.propertyLabel)
+                    .font(KiraKanitFont.serif(KiraKanitTokens.Typography.pageTitleSize, bold: true, relativeTo: .largeTitle))
+                    .foregroundStyle(KiraKanitTokens.Colors.ink(for: scheme))
+            }
+            Spacer()
+            ShareLink(item: "KiraKanıt · \(report.propertyLabel) · #\(String((report.manifestSha256 ?? "").prefix(16)))") {
+                Image(systemName: "person.2")
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(KiraKanitTokens.Colors.ink(for: scheme))
+                    .frame(width: 44, height: 44)
+            }
+            .kiraGlassCircle()
+            .accessibilityLabel("Karşı tarafa gönder")
+        }
+    }
+
+    private func heroCard(report: InspectionReport) -> some View {
+        VStack(alignment: .leading, spacing: KiraKanitTokens.Spacing.sm) {
+            Text("\(IntegrityEngine.turkishUppercased(report.propertyLabel)) · \(IntegrityEngine.turkishUppercased(report.kind.labelTR))")
+                .font(KiraKanitFont.body(12.5, weight: .semibold, relativeTo: .caption))
+                .tracking(0.4)
+                .foregroundStyle(KiraKanitTokens.Colors.muted(for: scheme))
+
+            Text("\(report.totalRoomCount) alandan \(report.completedRoomCount)'si çekildi")
+                .font(KiraKanitFont.serif(KiraKanitTokens.Typography.heroTitleSize, bold: false, relativeTo: .title))
+                .foregroundStyle(KiraKanitTokens.Colors.ink(for: scheme))
+                .contentTransition(.numericText())
+
+            FlowPillLayout(spacing: 6) {
+                ForEach(report.rooms) { room in
+                    Button {
+                        onSelectRoom(room)
+                    } label: {
+                        Text(room.name)
+                            .font(KiraKanitFont.body(KiraKanitTokens.Typography.chipSize, weight: .semibold, relativeTo: .footnote))
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 6)
+                            .foregroundStyle(
+                                room.isCompleted
+                                    ? Color.white
+                                    : KiraKanitTokens.Colors.primary(for: scheme)
+                            )
+                            .background(
+                                room.isCompleted
+                                    ? KiraKanitTokens.Colors.primary(for: scheme)
+                                    : Color.clear,
+                                in: RoundedRectangle(cornerRadius: KiraKanitTokens.Radius.pill)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: KiraKanitTokens.Radius.pill)
+                                    .stroke(KiraKanitTokens.Colors.primary(for: scheme), lineWidth: 1.5)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .frame(minHeight: 36)
+                }
+            }
+
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(statusDotColor(for: report.status))
+                    .frame(width: 8, height: 8)
+                Text(statusLineText(for: report.status))
+                    .font(KiraKanitFont.body(13, weight: .medium, relativeTo: .footnote))
+                    .foregroundStyle(statusTextColor(for: report.status))
+            }
+            .padding(.top, 2)
+        }
+        .padding(22)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            KiraKanitTokens.Colors.surface(for: scheme),
+            in: RoundedRectangle(cornerRadius: KiraKanitTokens.Radius.hero)
+        )
+        .shadow(color: KiraKanitTokens.Colors.ink(for: scheme).opacity(0.06), radius: 14, y: 8)
+        .animation(kiraAnimation(reduceMotion), value: report.completedRoomCount)
+    }
+
+    private func roomsSection(report: InspectionReport) -> some View {
+        VStack(alignment: .leading, spacing: KiraKanitTokens.Spacing.sm) {
+            Text("Odalar")
+                .font(KiraKanitFont.body(KiraKanitTokens.Typography.sectionTitleSize, weight: .bold, relativeTo: .title3))
+                .foregroundStyle(KiraKanitTokens.Colors.ink(for: scheme))
+
+            VStack(spacing: 0) {
+                ForEach(Array(report.rooms.enumerated()), id: \.element.id) { idx, room in
+                    Button {
+                        onSelectRoom(room)
+                    } label: {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(room.name)
+                                    .font(KiraKanitFont.body(KiraKanitTokens.Typography.cardTitleSize, weight: .semibold, relativeTo: .body))
+                                    .foregroundStyle(KiraKanitTokens.Colors.ink(for: scheme))
+                                Text(roomSubtitle(room))
+                                    .font(KiraKanitFont.body(KiraKanitTokens.Typography.captionSize, weight: .regular, relativeTo: .caption))
+                                    .foregroundStyle(KiraKanitTokens.Colors.muted(for: scheme))
+                            }
+                            Spacer()
+                            Text(roomStatusBadge(room))
+                                .font(KiraKanitFont.body(15, weight: .semibold, relativeTo: .callout))
+                                .foregroundStyle(
+                                    room.isCompleted && room.noteCount == 0
+                                        ? KiraKanitTokens.Colors.ink(for: scheme)
+                                        : KiraKanitTokens.Colors.pendingText(for: scheme)
+                                )
+                        }
+                        .padding(.vertical, 12)
+                        .frame(minHeight: 60)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    if idx < report.rooms.count - 1 {
+                        Divider()
+                            .overlay(KiraKanitTokens.Colors.divider(for: scheme))
+                    }
+                }
+            }
+            .padding(.horizontal, KiraKanitTokens.Spacing.md)
+            .background(
+                KiraKanitTokens.Colors.surface(for: scheme),
+                in: RoundedRectangle(cornerRadius: KiraKanitTokens.Radius.card)
+            )
+        }
+    }
+
+    private func roomSubtitle(_ room: RoomRecord) -> String {
+        if room.isMetersArea && !room.isCompleted {
+            return "Elektrik, su, doğalgaz"
+        }
+        if !room.isCompleted {
+            return "Henüz çekilmedi"
+        }
+        if room.noteCount > 0 {
+            return "\(room.photoCount) fotoğraf · \(room.noteCount) hasar notu"
+        }
+        return "\(room.photoCount) fotoğraf"
+    }
+
+    private func roomStatusBadge(_ room: RoomRecord) -> String {
+        if !room.isCompleted { return "Eksik" }
+        if room.noteCount > 0 { return "\(room.noteCount) not" }
+        return "Tamam"
+    }
+
+    private func statusDotColor(for status: ReportStatus) -> Color {
+        switch status {
+        case .approved, .locked:
+            return KiraKanitTokens.Colors.primary(for: scheme)
+        default:
+            return KiraKanitTokens.Colors.pendingDot(for: scheme)
+        }
+    }
+
+    private func statusTextColor(for status: ReportStatus) -> Color {
+        switch status {
+        case .approved, .locked:
+            return KiraKanitTokens.Colors.primary(for: scheme)
+        default:
+            return KiraKanitTokens.Colors.pendingText(for: scheme)
+        }
+    }
+
+    private func statusLineText(for status: ReportStatus) -> String {
+        switch status {
+        case .sent: return "Ev sahibinin onayı bekleniyor"
+        case .approved, .locked: return "İki taraf onayladı · Kilitli"
+        case .disputed: return "İtiraz notu eklendi"
+        case .draft: return "Taslak · Çekim sürüyor"
+        }
+    }
+}
+
+public struct FlowPillLayout: Layout {
+    var spacing: CGFloat = 6
+
+    public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? 320
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x + size.width > maxWidth, x > 0 {
+                x = 0
+                y += rowHeight + spacing
+                rowHeight = 0
+            }
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
+        return CGSize(width: maxWidth, height: y + rowHeight)
+    }
+
+    public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        var y = bounds.minY
+        var rowHeight: CGFloat = 0
+
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x + size.width > bounds.maxX, x > bounds.minX {
+                x = bounds.minX
+                y += rowHeight + spacing
+                rowHeight = 0
+            }
+            view.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
+    }
+}
