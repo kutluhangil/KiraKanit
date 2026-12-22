@@ -185,4 +185,39 @@ class ReportRepository(initialReports: List<InspectionReport> = listOf(Inspectio
         _reports.add(0, next)
         return next
     }
+
+    fun createMoveOutReport(fromMoveInId: String): InspectionReport? {
+        val moveIn = _reports.firstOrNull { it.id == fromMoveInId && it.kind == ReportKind.MOVE_IN } ?: return null
+        val copiedRooms = moveIn.rooms.map { src ->
+            RoomRecord(
+                id = UUID.randomUUID().toString(),
+                name = src.name,
+                sort = src.sort,
+                isMetersArea = src.isMetersArea,
+                media = emptyList(),
+                damages = src.damages.map { dmg ->
+                    dmg.copy(id = UUID.randomUUID().toString(), existedAtMoveIn = true)
+                }
+            )
+        }
+        val base = InspectionReport(
+            id = UUID.randomUUID().toString(),
+            propertyLabel = moveIn.propertyLabel,
+            addressText = moveIn.addressText,
+            city = moveIn.city,
+            floorUnit = moveIn.floorUnit,
+            kind = ReportKind.MOVE_OUT,
+            basedOnReportId = moveIn.id,
+            version = 1,
+            status = ReportStatus.DRAFT,
+            parties = moveIn.parties,
+            rooms = copiedRooms,
+            meters = MeterKind.entries.map { MeterReading(it) },
+            fixtures = moveIn.fixtures,
+            keyCount = moveIn.keyCount
+        )
+        val moveOut = base.copy(manifestSha256 = base.computeManifestSha256())
+        _reports.add(0, moveOut)
+        return moveOut
+    }
 }

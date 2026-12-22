@@ -171,4 +171,17 @@ final class KiraKanitAppTests: XCTestCase {
         XCTAssertEqual(store.reports.first(where: { $0.id == report.id })?.status, .locked)
         XCTAssertNotNil(store.addCustomRoom(reportId: v2!.id, name: "Depo"))
     }
+
+    func testFaz6MoveOutCarriesMoveInDamagesWithExistedBadge() {
+        let store = KiraKanitStore(storageURL: nil, loadDemoIfEmpty: true)
+        guard let moveIn = store.activeReport else { return XCTFail("Expected demo report") }
+        let moveOut = store.createMoveOutReport(fromMoveInId: moveIn.id)
+        XCTAssertNotNil(moveOut)
+        XCTAssertEqual(moveOut?.kind, .moveOut)
+        XCTAssertEqual(moveOut?.basedOnReportId, moveIn.id)
+
+        let mutfakOut = moveOut?.rooms.first(where: { $0.name == "Mutfak" })
+        XCTAssertEqual(mutfakOut?.damages.count, 1)
+        XCTAssertEqual(mutfakOut?.damages.first?.existedAtMoveIn, true, "Move-in damage must carry existedAtMoveIn = true")
+    }
 }

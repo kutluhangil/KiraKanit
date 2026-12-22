@@ -126,4 +126,18 @@ class ReportModelsTest {
         assertEquals(ReportStatus.DRAFT, v2.status)
         assertNotNull(repo.addCustomRoom(v2.id, "Depo"))
     }
+
+    @Test
+    fun faz6MoveOutCarriesMoveInDamagesWithExistedFlag() {
+        val repo = ReportRepository()
+        val moveIn = repo.reports.first()
+        val moveOut = repo.createMoveOutReport(moveIn.id)
+        assertNotNull(moveOut)
+        assertEquals(dev.kutluhangil.kirakanit.core.integrity.ReportKind.MOVE_OUT, moveOut!!.kind)
+        assertEquals(moveIn.id, moveOut.basedOnReportId)
+
+        val mutfakOut = moveOut.rooms.first { it.name == "Mutfak" }
+        assertEquals(1, mutfakOut.damages.size)
+        assertEquals(true, mutfakOut.damages.first().existedAtMoveIn)
+    }
 }

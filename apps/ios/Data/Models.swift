@@ -520,6 +520,63 @@ public final class KiraKanitStore {
         return next
     }
 
+    /// Creates a move-out report copying room structure from move-in and carrying over move-in damages with existedAtMoveIn = true.
+    @discardableResult
+    public func createMoveOutReport(fromMoveInId: String) -> InspectionReport? {
+        guard let moveIn = reports.first(where: { $0.id == fromMoveInId && $0.kind == .moveIn }) else { return nil }
+        let copiedRooms: [RoomRecord] = moveIn.rooms.map { srcRoom in
+            let carriedDamages = srcRoom.damages.map { dmg in
+                DamageRecord(
+                    mediaId: dmg.mediaId,
+                    circle: dmg.circle,
+                    note: dmg.note,
+                    severity: dmg.severity,
+                    existedAtMoveIn: true
+                )
+            }
+            return RoomRecord(
+                name: srcRoom.name,
+                sort: srcRoom.sort,
+                isMetersArea: srcRoom.isMetersArea,
+                media: [],
+                damages: carriedDamages
+            )
+        }
+        var moveOut = InspectionReport(
+            propertyLabel: moveIn.propertyLabel,
+            addressText: moveIn.addressText,
+            city: moveIn.city,
+            floorUnit: moveIn.floorUnit,
+            kind: .moveOut,
+            basedOnReportId: moveIn.id,
+            version: 1,
+            status: .draft,
+            parties: moveIn.parties,
+            rooms: copiedRooms,
+            meters: MeterKind.allCases.map { MeterReading(kind: $0) },
+            fixtures: moveIn.fixtures,
+            keyCount: moveIn.keyCount
+        )
+        moveOut.manifestSha256 = moveOut.computeCurrentManifest()
+        reports.insert(moveOut, at: 0)
+        selectedReportId = moveOut.id
+        selectedRoomId = moveOut.rooms.first?.id
+        save()
+        return moveOut
+    }
+
+    public func pairedMoveInReport(for report: InspectionReport) -> InspectionReport? {
+        if report.kind == .moveOut, let baseId = report.basedOnReportId {
+            return reports.first(where: { $0.id == baseId })
+        }
+        return report.kind == .moveIn ? report : nil
+    }
+
+    public func pairedMoveOutReport(for report: InspectionReport) -> InspectionReport? {
+        if report.kind == .moveOut { return report }
+        return reports.first(where: { $0.kind == .moveOut && $0.basedOnReportId == report.id })
+    }
+
     public func save() {
         guard let url = storageURL else { return }
         let payload = PersistedState(

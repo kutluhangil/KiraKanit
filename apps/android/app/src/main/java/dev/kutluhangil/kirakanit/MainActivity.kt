@@ -429,9 +429,35 @@ private fun ComparisonDetailCard(room: RoomRecord) {
                 text = room.damages.firstOrNull()?.note ?: "Tezgâh, sol köşe",
                 style = MaterialTheme.typography.headlineSmall
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(KiraKanitSpacing.sm)) {
+            // Center crease clearance (28.dp) on Fold / side-by-side layout
+            Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                 PhotoSlot("Giriş fotoğrafı", "Giriş · 3 Mar 2026 10:42", Modifier.weight(1f))
                 PhotoSlot("Çıkış fotoğrafı", "Çıkış · Henüz çekilmedi", Modifier.weight(1f))
+            }
+            if (room.damages.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    room.damages.forEach { dmg ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("• ${dmg.note}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                            Surface(
+                                color = if (dmg.existedAtMoveIn) MaterialTheme.colorScheme.primaryContainer
+                                else ext.pendingDot.copy(alpha = 0.18f),
+                                shape = RoundedCornerShape(999.dp)
+                            ) {
+                                Text(
+                                    text = if (dmg.existedAtMoveIn) "Girişte vardı" else "Yeni",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (dmg.existedAtMoveIn) MaterialTheme.colorScheme.onPrimaryContainer else ext.pendingText,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+                }
             }
             Box(
                 modifier = Modifier

@@ -1,3 +1,4 @@
+import KiraKanitCore
 import SwiftUI
 
 public struct OnboardingView: View {
@@ -87,35 +88,184 @@ public struct RoomsDirectoryView: View {
 public struct ComparisonPaneView: View {
     @Bindable var store: KiraKanitStore
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @State private var selectedStepKey: String = CaptureStep.standardSteps.first?.key ?? "wide"
+    @State private var splitRatio: CGFloat = 0.5
+    @State private var quarterBucket: Int = 2
 
     public init(store: KiraKanitStore) {
         self.store = store
     }
 
-    private var selectedRoom: RoomRecord? {
-        guard let report = store.activeReport else { return nil }
+    private var activeReport: InspectionReport? { store.activeReport }
+    private var moveInReport: InspectionReport? { activeReport.flatMap { store.pairedMoveInReport(for: $0) } }
+    private var moveOutReport: InspectionReport? { activeReport.flatMap { store.pairedMoveOutReport(for: $0) } }
+
+    private var selectedRoomName: String {
+        guard let report = activeReport else { return "Mutfak" }
         if let id = store.selectedRoomId, let found = report.rooms.first(where: { $0.id == id }) {
-            return found
+            return found.name
         }
-        return report.rooms.first(where: { $0.name == "Mutfak" }) ?? report.rooms.first
+        return report.rooms.first(where: { $0.name == "Mutfak" })?.name ?? report.rooms.first?.name ?? "Mutfak"
+    }
+
+    private var moveInRoom: RoomRecord? {
+        moveInReport?.rooms.first(where: { $0.name == selectedRoomName })
+    }
+
+    private var moveOutRoom: RoomRecord? {
+        moveOutReport?.rooms.first(where: { $0.name == selectedRoomName })
     }
 
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: KiraKanitTokens.Spacing.md) {
-                let roomName = selectedRoom?.name ?? "Mutfak"
-                Text("KARŞILAŞTIR · \(roomName.uppercased(with: Locale(identifier: "tr_TR")))")
-                    .font(KiraKanitFont.body(13, weight: .semibold, relativeTo: .caption))
-                    .tracking(0.4)
-                    .foregroundStyle(KiraKanitTokens.Colors.muted(for: scheme))
+                HStack {
+                    Text("KARŞILAŞTIR · \(IntegrityEngine.turkishUppercased(selectedRoomName))")
+                        .font(KiraKanitFont.body(13, weight: .semibold, relativeTo: .caption))
+                        .tracking(0.4)
+                        .foregroundStyle(KiraKanitTokens.Colors.muted(for: scheme))
+                    Spacer()
+                    if let moveIn = moveInReport, moveOutReport == nil {
+                        Button("Çıkış tutanağı başlat") {
+                            store.createMoveOutReport(fromMoveInId: moveIn.id)
+                        }
+                        .font(KiraKanitFont.body(13, weight: .semibold))
+                        .foregroundStyle(KiraKanitTokens.Colors.primary(for: scheme))
+                    }
+                }
 
-                Text(selectedRoom?.damages.first?.note ?? "Tezgâh, sol köşe")
+                Text(moveOutRoom?.damages.first?.note ?? moveInRoom?.damages.first?.note ?? "Tezgâh, sol köşe")
                     .font(KiraKanitFont.serif(28, bold: false, relativeTo: .title2))
                     .foregroundStyle(KiraKanitTokens.Colors.ink(for: scheme))
 
-                HStack(spacing: KiraKanitTokens.Spacing.sm) {
-                    photoSlot(title: "Giriş fotoğrafı", caption: "Giriş · 3 Mar 2026 10:42")
-                    photoSlot(title: "Çıkış fotoğrafı", caption: "Çıkış · Henüz çekilmedi")
+                // Step selector chips
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(CaptureStep.standardSteps) { step in
+                            Button {
+                                selectedStepKey = step.key
+                            } label: {
+                                Text(step.titleTR)
+                                    .font(KiraKanitFont.body(12.5, weight: .semibold))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .background(
+                                        selectedStepKey == step.key
+                                            ? KiraKanitTokens.Colors.primary(for: scheme)
+                                            : KiraKanitTokens.Colors.surfaceSubtle(for: scheme),
+                                        in: Capsule()
+                                    )
+                                    .foregroundStyle(
+                                        selectedStepKey == step.key ? .white : KiraKanitTokens.Colors.ink(for: scheme)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                let moveInMedia = moveInRoom?.media.first(where: { $0.stepKey == selectedStepKey })
+                let moveOutMedia = moveOutRoom?.media.first(where: { $0.stepKey == selectedStepKey })
+
+                if horizontalSizeClass == .regular {
+                    // iPhone Duo / Fold unfolded: side-by-side with center crease clearance
+                    HStack(spacing: 28) {
+                        photoSlot(
+                            title: "Giriş fotoğrafı",
+                            caption: moveInMedia != nil ? "Giriş · #\(String(moveInMedia!.sha256.prefix(10)))" : "Giriş · Yok",
+                            media: moveInMedia
+                        )
+                        photoSlot(
+                            title: "Çıkış fotoğrafı",
+                            caption: moveOutMedia != nil ? "Çıkış · #\(String(moveOutMedia!.sha256.prefix(10)))" : "Çıkış · Henüz çekilmedi",
+                            media: moveOutMedia
+                        )
+                    }
+                } else {
+                    // Compact iPhone: interactive overlay slider with 25% haptic detents (A9)
+                    VStack(spacing: 8) {
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                photoBox(title: "Çıkış fotoğrafı", media: moveOutMedia)
+                                photoBox(title: "Giriş fotoğrafı", media: moveInMedia)
+                                    .mask(
+                                        HStack(spacing: 0) {
+                                            Rectangle().frame(width: geo.size.width * splitRatio)
+                                            Spacer(minLength: 0)
+                                        }
+                                    )
+                                Rectangle()
+                                    .fill(Color.white)
+                                    .frame(width: 3)
+                                    .shadow(radius: 2)
+                                    .offset(x: geo.size.width * splitRatio - 1.5)
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: 20))
+                            .gesture(
+                                DragGesture(minimumDistance: 0)
+                                    .onChanged { value in
+                                        let clamped = min(max(value.location.x / max(geo.size.width, 1), 0.05), 0.95)
+                                        splitRatio = clamped
+                                        let bucket = Int((clamped * 4.0).rounded())
+                                        if bucket != quarterBucket {
+                                            quarterBucket = bucket
+                                        }
+                                    }
+                                    .onEnded { _ in
+                                        if splitRatio < 0.14 {
+                                            withAnimation(kiraAnimation(reduceMotion)) { splitRatio = 0.08 }
+                                        } else if splitRatio > 0.86 {
+                                            withAnimation(kiraAnimation(reduceMotion)) { splitRatio = 0.92 }
+                                        }
+                                    }
+                            )
+                        }
+                        .aspectRatio(4.0 / 3.0, contentMode: .fit)
+                        .sensoryFeedback(.selection, trigger: quarterBucket)
+
+                        HStack {
+                            Text("Giriş: %\(Int(splitRatio * 100))")
+                            Spacer()
+                            Text("Çıkış: %\(100 - Int(splitRatio * 100))")
+                        }
+                        .font(KiraKanitFont.body(12))
+                        .foregroundStyle(KiraKanitTokens.Colors.muted(for: scheme))
+                    }
+                }
+
+                // Damages list with "Girişte vardı" badge
+                let combinedDamages = (moveOutRoom?.damages ?? moveInRoom?.damages ?? [])
+                if !combinedDamages.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Oda hasar notları")
+                            .font(KiraKanitFont.body(14, weight: .semibold))
+                        ForEach(combinedDamages) { dmg in
+                            HStack(alignment: .top, spacing: 8) {
+                                Text("• \(dmg.note)")
+                                    .font(KiraKanitFont.body(13))
+                                    .foregroundStyle(KiraKanitTokens.Colors.ink(for: scheme))
+                                Spacer()
+                                if dmg.existedAtMoveIn {
+                                    Text("Girişte vardı")
+                                        .font(KiraKanitFont.body(11, weight: .semibold))
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 3)
+                                        .background(KiraKanitTokens.Colors.primaryContainer(for: scheme), in: Capsule())
+                                        .foregroundStyle(KiraKanitTokens.Colors.onPrimaryContainer(for: scheme))
+                                } else {
+                                    Text("Yeni")
+                                        .font(KiraKanitFont.body(11, weight: .semibold))
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 3)
+                                        .background(KiraKanitTokens.Colors.pendingDot(for: scheme).opacity(0.18), in: Capsule())
+                                        .foregroundStyle(KiraKanitTokens.Colors.pendingText(for: scheme))
+                                }
+                            }
+                        }
+                    }
                 }
 
                 Text("Her fotoğrafın parmak izi (SHA-256) ve sunucu saati tutanağa yazılır. İki tarafın onayı PDF'in son sayfasında.")
@@ -134,21 +284,39 @@ public struct ComparisonPaneView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func photoSlot(title: String, caption: String) -> some View {
+    private func photoSlot(title: String, caption: String, media: MediaRecord?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            RoundedRectangle(cornerRadius: 18)
-                .fill(KiraKanitTokens.Colors.surfaceSubtle(for: scheme))
+            photoBox(title: title, media: media)
                 .aspectRatio(3.0 / 4.0, contentMode: .fit)
-                .overlay(
-                    Text(title)
-                        .font(KiraKanitFont.body(13, weight: .medium))
-                        .foregroundStyle(KiraKanitTokens.Colors.muted(for: scheme))
-                )
+                .clipShape(RoundedRectangle(cornerRadius: 18))
             Text(caption)
                 .font(KiraKanitFont.body(12))
                 .foregroundStyle(KiraKanitTokens.Colors.muted(for: scheme))
         }
         .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder
+    private func photoBox(title: String, media: MediaRecord?) -> some View {
+        if let media, let data = store.loadMediaData(filename: media.localFilename), let img = UIImage(data: data) {
+            Image(uiImage: img)
+                .resizable()
+                .scaledToFill()
+        } else {
+            ZStack {
+                KiraKanitTokens.Colors.surfaceSubtle(for: scheme)
+                VStack(spacing: 4) {
+                    Text(title)
+                        .font(KiraKanitFont.body(13, weight: .semibold))
+                        .foregroundStyle(KiraKanitTokens.Colors.muted(for: scheme))
+                    if let media {
+                        Text("#\(String(media.sha256.prefix(10)))")
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(KiraKanitTokens.Colors.muted(for: scheme))
+                    }
+                }
+            }
+        }
     }
 }
 
