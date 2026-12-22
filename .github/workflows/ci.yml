@@ -1,0 +1,47 @@
+name: KiraKanit CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  integrity-and-web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate shared integrity vectors
+        run: node tools/validate-integrity.mjs
+      - name: Verify generated tokens and strings are up to date
+        run: |
+          node tools/gen-tokens.mjs
+          node tools/gen-strings.mjs
+          git diff --exit-code
+      - name: Build web approval app
+        working-directory: apps/web
+        run: |
+          npm ci || npm install
+          npm run build
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Run Android unit tests
+        working-directory: apps/android
+        run: ./gradlew testDebugUnitTest
+
+  ios-core:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run KiraKanitCore Swift package tests
+        run: swift test --package-path apps/ios/Packages/KiraKanitCore
