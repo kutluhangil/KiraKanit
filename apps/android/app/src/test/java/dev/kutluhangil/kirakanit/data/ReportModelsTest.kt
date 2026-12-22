@@ -140,4 +140,19 @@ class ReportModelsTest {
         assertEquals(1, mutfakOut.damages.size)
         assertEquals(true, mutfakOut.damages.first().existedAtMoveIn)
     }
+
+    @Test
+    fun faz7EntitlementAndPdfFilenameFollowPlan() {
+        val demo = InspectionReport.demoReport()
+        val filename = dev.kutluhangil.kirakanit.pdf.AndroidPdfReportExporter.exportFilename(demo, "2026-03-03")
+        assertEquals("KiraKanit_Istanbul_2026-03-03_giris_v1.pdf", filename)
+
+        val free = EntitlementState()
+        assertEquals(true, free.isFreeRoomCaptureAllowed(1))
+        assertEquals(false, free.isFreeRoomCaptureAllowed(2))
+        assertEquals(false, free.canExportOrShare(isDemoReport = false))
+
+        val paid = free.copy(unlockedReportPack = true)
+        assertEquals(true, paid.canExportOrShare(isDemoReport = false))
+    }
 }

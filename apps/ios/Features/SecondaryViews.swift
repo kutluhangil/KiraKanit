@@ -322,6 +322,9 @@ public struct ComparisonPaneView: View {
 
 public struct SettingsView: View {
     @Bindable var store: KiraKanitStore
+    @State private var purchaseManager = PurchaseManager()
+    @State private var showPdfPreview = false
+    @State private var showDeleteConfirm = false
 
     public init(store: KiraKanitStore) {
         self.store = store
@@ -329,6 +332,26 @@ public struct SettingsView: View {
 
     public var body: some View {
         Form {
+            Section("Tutanak ve Satın Alma") {
+                if let report = store.activeReport {
+                    Button {
+                        showPdfPreview = true
+                    } label: {
+                        Label("PDF tutanak önizle ve dışa aktar", systemImage: "doc.richtext")
+                    }
+                    .accessibilityHint("Türkçe karakterli ve SHA-256 parmak izli PDF tutanak oluşturur.")
+                }
+                Button {
+                    Task { await purchaseManager.restorePurchases() }
+                } label: {
+                    Label("Satın alımları geri yükle", systemImage: "arrow.clockwise")
+                }
+                if let msg = purchaseManager.lastStatusMessage {
+                    Text(msg)
+                        .font(KiraKanitFont.body(12.5))
+                        .foregroundStyle(.secondary)
+                }
+            }
             Section("Hesap ve Yedekleme") {
                 LabeledContent("Depolama", value: "Önce cihaz (Yerel)")
                 LabeledContent("Bulut bölgesi", value: "AB (Frankfurt)")
@@ -337,9 +360,27 @@ public struct SettingsView: View {
             Section("Gizlilik ve Hukuki Sınır") {
                 Text("KiraKanıt bir hukuki belge veya e-imza üretmez; delil olarak sunulabilecek tarihli ve SHA-256 parmak izli kayıt tutar.")
                     .font(KiraKanitFont.body(13))
+                Button("Hesabı ve yerel kayıtları sil", role: .destructive) {
+                    showDeleteConfirm = true
+                }
             }
         }
         .navigationTitle("Ayarlar")
+        .sheet(isPresented: $showPdfPreview) {
+            if let report = store.activeReport {
+                PdfPreviewSheet(store: store, report: report)
+            }
+        }
+        .alert("Tüm kayıtlar silinsin mi?", isPresented: $showDeleteConfirm) {
+            Button("Vazgeç", role: .cancel) {}
+            Button("Sil", role: .destructive) {
+                store.reports = []
+                store.selectedReportId = nil
+                store.save()
+            }
+        } message: {
+            Text("Cihazdaki tüm tutanaklar silinir. Bulut yedekleri için hesap silme isteği 30 gün içinde kalıcı olarak işlenir.")
+        }
     }
 }
 

@@ -17,6 +17,7 @@
 		41AC2CFCB34A84D290CA8F8E /* KiraKanitTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD781A84F1ADC2D74E925382 /* KiraKanitTheme.swift */; };
 		426B8897B36A4DFA1EA5CA35 /* source_serif_4_700.ttf in Resources */ = {isa = PBXBuildFile; fileRef = BAFA88F8F0E082B5C8BE7CB6 /* source_serif_4_700.ttf */; };
 		4A8C6CD944E373413702B609 /* inter_600.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 048F83F3F6F7B10AD5864EBE /* inter_600.ttf */; };
+		4D579EFDD0E98BE7CF5E910F /* PdfExportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5835CE01D402606E3C5E5137 /* PdfExportSheet.swift */; };
 		5DE9845DABD51D2F96077587 /* KiraKanitAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37E2400DDF7A1D4C41FA65F1 /* KiraKanitAppTests.swift */; };
 		636960813ADC8460FA7B82D1 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = C89529067C4454CAF543912B /* Localizable.xcstrings */; };
 		64804743F50EBD2B8466C67B /* inter_700.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F331097FAD8B5385E4215E29 /* inter_700.ttf */; };
@@ -26,6 +27,7 @@
 		84A68F02D64B81B1026745DF /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 8FD277C2465C03241C7F249F /* Assets.xcassets */; };
 		9059006A4B9DCB5759C0A3B3 /* PropertyFormView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60CD82B455EDC6D817087136 /* PropertyFormView.swift */; };
 		9DBE03E8EDD66A4C359A2311 /* DamageAndMetersViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 466C57E577836B750F45429B /* DamageAndMetersViews.swift */; };
+		AFCFEE8B9C8D98BDCA9C90AA /* PurchaseManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12DB33CD714F46AC45070118 /* PurchaseManager.swift */; };
 		B0F711A6617AD9F7C5821633 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1836C8AD616F164463BD7268 /* RootView.swift */; };
 		B465667F34422D3EA3A13334 /* inter_500.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 93AFEE523D934B888C092418 /* inter_500.ttf */; };
 		DE8F704A7045FBD97EC20F09 /* ReportOverviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7DE8E8D662F6DD8E14BE3B4 /* ReportOverviewView.swift */; };
@@ -46,6 +48,7 @@
 		048F83F3F6F7B10AD5864EBE /* inter_600.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = inter_600.ttf; sourceTree = "<group>"; };
 		10ACF3E7B9674C9F942E74AC /* Tokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tokens.swift; sourceTree = "<group>"; };
 		1253941EBD26FF9487EAC1C4 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		12DB33CD714F46AC45070118 /* PurchaseManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PurchaseManager.swift; sourceTree = "<group>"; };
 		1836C8AD616F164463BD7268 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		2CFE2B4CAA8373BBC95B706E /* source_serif_4_600.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = source_serif_4_600.ttf; sourceTree = "<group>"; };
 		3475AC15F5758382B8A790DD /* MeterOcrExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeterOcrExtractor.swift; sourceTree = "<group>"; };
@@ -56,6 +59,7 @@
 		47381E5A73223BFC5C3CD7EE /* SecondaryViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecondaryViews.swift; sourceTree = "<group>"; };
 		4E8049EAFC7731F1786BCF19 /* KiraKanitCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = KiraKanitCore; path = Packages/KiraKanitCore; sourceTree = SOURCE_ROOT; };
 		57A7428E1F272BC50BC10BE0 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		5835CE01D402606E3C5E5137 /* PdfExportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PdfExportSheet.swift; sourceTree = "<group>"; };
 		60CD82B455EDC6D817087136 /* PropertyFormView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PropertyFormView.swift; sourceTree = "<group>"; };
 		8FD277C2465C03241C7F249F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		93AFEE523D934B888C092418 /* inter_500.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = inter_500.ttf; sourceTree = "<group>"; };
@@ -148,6 +152,7 @@
 			children = (
 				3475AC15F5758382B8A790DD /* MeterOcrExtractor.swift */,
 				1253941EBD26FF9487EAC1C4 /* Models.swift */,
+				12DB33CD714F46AC45070118 /* PurchaseManager.swift */,
 				365FD07339892883463408E2 /* UploadQueueManager.swift */,
 			);
 			path = Data;
@@ -166,6 +171,7 @@
 			children = (
 				466C57E577836B750F45429B /* DamageAndMetersViews.swift */,
 				442D4DB2ED1ECD40A31FE040 /* GuidedCaptureView.swift */,
+				5835CE01D402606E3C5E5137 /* PdfExportSheet.swift */,
 				60CD82B455EDC6D817087136 /* PropertyFormView.swift */,
 				B7DE8E8D662F6DD8E14BE3B4 /* ReportOverviewView.swift */,
 				1836C8AD616F164463BD7268 /* RootView.swift */,
@@ -300,7 +306,9 @@
 				41AC2CFCB34A84D290CA8F8E /* KiraKanitTheme.swift in Sources */,
 				031CB8046F8690121A476713 /* MeterOcrExtractor.swift in Sources */,
 				09165754751C4EFD5424AF26 /* Models.swift in Sources */,
+				4D579EFDD0E98BE7CF5E910F /* PdfExportSheet.swift in Sources */,
 				9059006A4B9DCB5759C0A3B3 /* PropertyFormView.swift in Sources */,
+				AFCFEE8B9C8D98BDCA9C90AA /* PurchaseManager.swift in Sources */,
 				DE8F704A7045FBD97EC20F09 /* ReportOverviewView.swift in Sources */,
 				B0F711A6617AD9F7C5821633 /* RootView.swift in Sources */,
 				2BE7873A549F182ADA857DEC /* SecondaryViews.swift in Sources */,

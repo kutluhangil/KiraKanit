@@ -1,5 +1,6 @@
 import Foundation
 import KiraKanitCore
+import PDFKit
 import XCTest
 @testable import KiraKanit
 
@@ -183,5 +184,27 @@ final class KiraKanitAppTests: XCTestCase {
         let mutfakOut = moveOut?.rooms.first(where: { $0.name == "Mutfak" })
         XCTAssertEqual(mutfakOut?.damages.count, 1)
         XCTAssertEqual(mutfakOut?.damages.first?.existedAtMoveIn, true, "Move-in damage must carry existedAtMoveIn = true")
+    }
+
+    func testFaz7PdfExportScreenReaderReadableAndEntitlementRules() throws {
+        let store = KiraKanitStore(storageURL: nil, loadDemoIfEmpty: true)
+        guard let report = store.activeReport else { return XCTFail("Expected demo report") }
+
+        let built = ReportPdfBuilder.buildPdf(for: report, store: store)
+        XCTAssertTrue(built.filename.hasPrefix("KiraKanit_Istanbul_"))
+        XCTAssertTrue(built.filename.hasSuffix("_giris_v1.pdf"))
+
+        let doc = try XCTUnwrap(PDFDocument(data: built.data))
+        let text = doc.string ?? ""
+        XCTAssertTrue(text.contains("Kadıköy daire"), "Screen reader text must include property label")
+        XCTAssertTrue(text.contains(report.manifestSha256 ?? ""), "Screen reader text must include manifest SHA-256")
+        XCTAssertTrue(text.contains("Hukuki Sınır"), "Screen reader text must include legal boundary notice")
+
+        let purchases = PurchaseManager()
+        XCTAssertTrue(purchases.isFreeRoomCaptureAllowed(currentCompletedRooms: 1))
+        XCTAssertFalse(purchases.isFreeRoomCaptureAllowed(currentCompletedRooms: 2))
+        XCTAssertFalse(purchases.canExportOrShare(isDemoReport: false))
+        purchases.applyEntitlement(productId: KiraKanitProductId.reportPack)
+        XCTAssertTrue(purchases.canExportOrShare(isDemoReport: false))
     }
 }
