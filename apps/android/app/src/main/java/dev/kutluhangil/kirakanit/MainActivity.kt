@@ -62,7 +62,12 @@ import dev.kutluhangil.kirakanit.core.designsystem.KiraKanitSpacing
 import dev.kutluhangil.kirakanit.core.designsystem.KiraKanitTheme
 import dev.kutluhangil.kirakanit.core.designsystem.LocalKiraKanitColors
 import dev.kutluhangil.kirakanit.data.InspectionReport
+import dev.kutluhangil.kirakanit.data.ReportRepository
 import dev.kutluhangil.kirakanit.data.RoomRecord
+import dev.kutluhangil.kirakanit.ui.GuidedCaptureScreen
+import dev.kutluhangil.kirakanit.ui.PropertyFormScreen
+import androidx.compose.runtime.remember
+import androidx.compose.material.icons.outlined.Add
 
 enum class AppDestination(val label: String, val icon: ImageVector) {
     REPORT("Tutanak", Icons.Outlined.Description),
@@ -95,11 +100,41 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun KiraKanitRootScreen() {
-    val report = rememberSaveable { listOf("demo") }.let { InspectionReport.demoReport() }
+    val repository = remember { ReportRepository() }
+    var report by remember { mutableStateOf(repository.reports.first()) }
     var destinationName by rememberSaveable { mutableStateOf(AppDestination.REPORT.name) }
     var selectedChip by rememberSaveable { mutableStateOf("Giriş") }
     var selectedRoomId by rememberSaveable { mutableStateOf("r-mutfak") }
+    var showPropertyForm by rememberSaveable { mutableStateOf(false) }
+    var captureRoomId by rememberSaveable { mutableStateOf<String?>(null) }
     val destination = AppDestination.valueOf(destinationName)
+
+    if (showPropertyForm) {
+        PropertyFormScreen(
+            onCancel = { showPropertyForm = false },
+            onCreate = { label, address, city, floorUnit, keyCount, parties ->
+                report = repository.createPropertyReport(label, address, city, floorUnit, keyCount, parties)
+                selectedRoomId = report.rooms.first().id
+                showPropertyForm = false
+            }
+        )
+        return
+    }
+
+    val activeCaptureRoom = captureRoomId?.let { id -> report.rooms.firstOrNull { it.id == id } }
+    if (activeCaptureRoom != null) {
+        GuidedCaptureScreen(
+            room = activeCaptureRoom,
+            tabletopMode = false,
+            onClose = { captureRoomId = null },
+            onCaptureStep = { stepKey, rawBytes ->
+                repository.addCapturedMedia(report.id, activeCaptureRoom.id, stepKey, rawBytes)?.let {
+                    report = it.first
+                }
+            }
+        )
+        return
+    }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -133,7 +168,8 @@ fun KiraKanitRootScreen() {
                             report = report,
                             selectedChip = selectedChip,
                             onSelectChip = { selectedChip = it },
-                            onSelectRoom = { selectedRoomId = it.id }
+                            onSelectRoom = { selectedRoomId = it.id },
+                            onAddProperty = { showPropertyForm = true }
                         )
                     }
                     Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
@@ -160,7 +196,9 @@ fun KiraKanitRootScreen() {
                 floatingActionButton = {
                     if (destination == AppDestination.REPORT || destination == AppDestination.ROOMS) {
                         ExtendedFloatingActionButton(
-                            onClick = {},
+                            onClick = {
+                                captureRoomId = report.rooms.firstOrNull { !it.isCompleted }?.id ?: report.rooms.first().id
+                            },
                             icon = { Icon(Icons.Outlined.CameraAlt, contentDescription = null) },
                             text = { Text("Oda çek") },
                             containerColor = MaterialTheme.colorScheme.primary,
@@ -178,8 +216,9 @@ fun KiraKanitRootScreen() {
                                 onSelectChip = { selectedChip = it },
                                 onSelectRoom = {
                                     selectedRoomId = it.id
-                                    destinationName = AppDestination.COMPARE.name
-                                }
+                                    captureRoomId = it.id
+                                },
+                                onAddProperty = { showPropertyForm = true }
                             )
                         }
                         AppDestination.COMPARE -> {
@@ -203,7 +242,8 @@ private fun ReportOverviewContent(
     report: InspectionReport,
     selectedChip: String,
     onSelectChip: (String) -> Unit,
-    onSelectRoom: (RoomRecord) -> Unit
+    onSelectRoom: (RoomRecord) -> Unit,
+    onAddProperty: () -> Unit = {}
 ) {
     val ext = LocalKiraKanitColors.current
     val missingNames = report.rooms.filter { !it.isCompleted }.map { it.name }
@@ -231,14 +271,25 @@ private fun ReportOverviewContent(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                 }
-                IconButton(
-                    onClick = {},
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(ext.surfaceSubtle)
-                ) {
-                    Icon(Icons.Outlined.Group, contentDescription = "Karşı tarafa gönder")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    IconButton(
+                        onClick = onAddProperty,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(ext.surfaceSubtle)
+                    ) {
+                        Icon(Icons.Outlined.Add, contentDescription = "Yeni mülk ekle")
+                    }
+                    IconButton(
+                        onClick = {},
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(ext.surfaceSubtle)
+                    ) {
+                        Icon(Icons.Outlined.Group, contentDescription = "Karşı tarafa gönder")
+                    }
                 }
             }
         }

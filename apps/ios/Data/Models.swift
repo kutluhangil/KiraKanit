@@ -309,6 +309,152 @@ public final class KiraKanitStore {
         return dir.appendingPathComponent("kirakanit-store-v1.json")
     }
 
+    public var mediaDirectoryURL: URL {
+        let base = storageURL?.deletingLastPathComponent()
+            ?? FileManager.default.temporaryDirectory.appendingPathComponent("kirakanit-media")
+        let dir = base.appendingPathComponent("media", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    @discardableResult
+    public func createPropertyReport(
+        label: String,
+        addressText: String,
+        city: String,
+        floorUnit: String,
+        keyCount: Int,
+        parties: [PartyMember],
+        fixtures: [String]
+    ) -> InspectionReport {
+        var report = InspectionReport(
+            propertyLabel: label.trimmingCharacters(in: .whitespacesAndNewlines),
+            addressText: addressText.trimmingCharacters(in: .whitespacesAndNewlines),
+            city: city.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "İstanbul" : city,
+            floorUnit: floorUnit.trimmingCharacters(in: .whitespacesAndNewlines),
+            kind: .moveIn,
+            version: 1,
+            status: .draft,
+            parties: parties,
+            rooms: InspectionReport.defaultRooms(),
+            fixtures: fixtures,
+            keyCount: max(0, keyCount)
+        )
+        report.manifestSha256 = report.computeCurrentManifest()
+        reports.insert(report, at: 0)
+        selectedReportId = report.id
+        selectedRoomId = report.rooms.first?.id
+        hasCompletedOnboarding = true
+        save()
+        return report
+    }
+
+    @discardableResult
+    public func addCustomRoom(reportId: String, name: String) -> RoomRecord? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let idx = reports.firstIndex(where: { $0.id == reportId }) else { return nil }
+        guard reports[idx].status != .locked else { return nil }
+        let nextSort = (reports[idx].rooms.map(\.sort).max() ?? 0) + 1
+        let room = RoomRecord(name: trimmed, sort: nextSort)
+        reports[idx].rooms.append(room)
+        selectedRoomId = room.id
+        save()
+        return room
+    }
+
+    @discardableResult
+    public func addCapturedMedia(
+        reportId: String,
+        roomId: String,
+        stepKey: String,
+        kind: String = "photo",
+        rawBytes: Data,
+        width: Int = 1200,
+        height: Int = 900,
+        capturedAt: Date = Date()
+    ) -> MediaRecord? {
+        guard let rIdx = reports.firstIndex(where: { $0.id == reportId }),
+              reports[rIdx].status != .locked,
+              let rmIdx = reports[rIdx].rooms.firstIndex(where: { $0.id == roomId })
+        else { return nil }
+
+        let sha256 = IntegrityEngine.sha256Hex(data: rawBytes)
+        let ext = kind == "video" ? "mp4" : "jpg"
+        let mediaId = UUID().uuidString
+        let filename = "\(mediaId).\(ext)"
+        let fileURL = mediaDirectoryURL.appendingPathComponent(filename)
+        try? rawBytes.write(to: fileURL, options: .atomic)
+
+        let record = MediaRecord(
+            id: mediaId,
+            roomId: roomId,
+            stepKey: stepKey,
+            kind: kind,
+            localFilename: filename,
+            sha256: sha256,
+            capturedAtDevice: capturedAt,
+            receivedAtServer: nil,
+            width: width,
+            height: height,
+            uploaded: false
+        )
+        reports[rIdx].rooms[rmIdx].media.append(record)
+        reports[rIdx].manifestSha256 = reports[rIdx].computeCurrentManifest()
+        save()
+        return record
+    }
+
+    public func loadMediaData(filename: String) -> Data? {
+        guard !filename.isEmpty else { return nil }
+        return try? Data(contentsOf: mediaDirectoryURL.appendingPathComponent(filename))
+    }
+
+    @discardableResult
+    public func addDamage(
+        reportId: String,
+        roomId: String,
+        mediaId: String,
+        circle: NormalizedCircle,
+        note: String,
+        severity: DamageSeverity,
+        existedAtMoveIn: Bool = false
+    ) -> DamageRecord? {
+        guard let rIdx = reports.firstIndex(where: { $0.id == reportId }),
+              reports[rIdx].status != .locked,
+              let rmIdx = reports[rIdx].rooms.firstIndex(where: { $0.id == roomId })
+        else { return nil }
+        let record = DamageRecord(
+            mediaId: mediaId,
+            circle: circle,
+            note: note.trimmingCharacters(in: .whitespacesAndNewlines),
+            severity: severity,
+            existedAtMoveIn: existedAtMoveIn
+        )
+        reports[rIdx].rooms[rmIdx].damages.append(record)
+        save()
+        return record
+    }
+
+    public func updateMeter(
+        reportId: String,
+        kind: MeterKind,
+        value: String,
+        mediaId: String? = nil,
+        ocrConfirmed: Bool = true
+    ) {
+        guard let rIdx = reports.firstIndex(where: { $0.id == reportId }),
+              reports[rIdx].status != .locked
+        else { return }
+        if let mIdx = reports[rIdx].meters.firstIndex(where: { $0.kind == kind }) {
+            reports[rIdx].meters[mIdx].value = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let mediaId { reports[rIdx].meters[mIdx].mediaId = mediaId }
+            reports[rIdx].meters[mIdx].ocrConfirmed = ocrConfirmed
+        } else {
+            reports[rIdx].meters.append(MeterReading(kind: kind, value: value, mediaId: mediaId, ocrConfirmed: ocrConfirmed))
+        }
+        save()
+    }
+
     public func save() {
         guard let url = storageURL else { return }
         let payload = PersistedState(

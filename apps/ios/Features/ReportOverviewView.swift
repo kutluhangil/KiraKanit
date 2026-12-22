@@ -6,7 +6,10 @@ public struct ReportOverviewView: View {
     var onSelectRoom: (RoomRecord) -> Void
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var showCaptureNotice = false
+    @State private var showPropertyForm = false
+    @State private var captureRoomTarget: RoomRecord?
+    @State private var showAddRoomPrompt = false
+    @State private var customRoomName = ""
 
     public init(store: KiraKanitStore, onSelectRoom: @escaping (RoomRecord) -> Void = { _ in }) {
         self.store = store
@@ -38,7 +41,9 @@ public struct ReportOverviewView: View {
             }
 
             Button {
-                showCaptureNotice = true
+                if let report = store.activeReport {
+                    captureRoomTarget = report.rooms.first(where: { !$0.isCompleted }) ?? report.rooms.first
+                }
             } label: {
                 Image(systemName: "camera")
                     .font(.system(size: 24, weight: .semibold))
@@ -51,15 +56,28 @@ public struct ReportOverviewView: View {
             .padding(.bottom, KiraKanitTokens.Spacing.md)
         }
         .navigationBarTitleDisplayMode(.inline)
-        .alert("Rehberli çekim", isPresented: $showCaptureNotice) {
-            Button("Tamam", role: .cancel) {}
-        } message: {
-            Text("Oda çekim akışı Faz 2 ile etkinleşir.")
+        .sheet(isPresented: $showPropertyForm) {
+            PropertyFormView(store: store)
+        }
+        .fullScreenCover(item: $captureRoomTarget) { room in
+            if let report = store.activeReport {
+                GuidedCaptureView(store: store, reportId: report.id, roomId: room.id)
+            }
+        }
+        .alert("Özel oda ekle", isPresented: $showAddRoomPrompt) {
+            TextField("Oda adı (ör. Kiler)", text: $customRoomName)
+            Button("Vazgeç", role: .cancel) { customRoomName = "" }
+            Button("Ekle") {
+                if let report = store.activeReport {
+                    store.addCustomRoom(reportId: report.id, name: customRoomName)
+                }
+                customRoomName = ""
+            }
         }
     }
 
     private func headerRow(report: InspectionReport) -> some View {
-        HStack(alignment: .center) {
+        HStack(alignment: .center, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("TUTANAKLARIM")
                     .font(KiraKanitFont.body(13, weight: .semibold, relativeTo: .caption))
@@ -70,6 +88,17 @@ public struct ReportOverviewView: View {
                     .foregroundStyle(KiraKanitTokens.Colors.ink(for: scheme))
             }
             Spacer()
+            Button {
+                showPropertyForm = true
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(KiraKanitTokens.Colors.ink(for: scheme))
+                    .frame(width: 44, height: 44)
+            }
+            .kiraGlassCircle()
+            .accessibilityLabel("Yeni mülk ekle")
+
             ShareLink(item: "KiraKanıt · \(report.propertyLabel) · #\(String((report.manifestSha256 ?? "").prefix(16)))") {
                 Image(systemName: "person.2")
                     .font(.system(size: 18, weight: .medium))
@@ -97,6 +126,7 @@ public struct ReportOverviewView: View {
                 ForEach(report.rooms) { room in
                     Button {
                         onSelectRoom(room)
+                        captureRoomTarget = room
                     } label: {
                         Text(room.name)
                             .font(KiraKanitFont.body(KiraKanitTokens.Typography.chipSize, weight: .semibold, relativeTo: .footnote))
@@ -145,14 +175,25 @@ public struct ReportOverviewView: View {
 
     private func roomsSection(report: InspectionReport) -> some View {
         VStack(alignment: .leading, spacing: KiraKanitTokens.Spacing.sm) {
-            Text("Odalar")
-                .font(KiraKanitFont.body(KiraKanitTokens.Typography.sectionTitleSize, weight: .bold, relativeTo: .title3))
-                .foregroundStyle(KiraKanitTokens.Colors.ink(for: scheme))
+            HStack {
+                Text("Odalar")
+                    .font(KiraKanitFont.body(KiraKanitTokens.Typography.sectionTitleSize, weight: .bold, relativeTo: .title3))
+                    .foregroundStyle(KiraKanitTokens.Colors.ink(for: scheme))
+                Spacer()
+                Button {
+                    showAddRoomPrompt = true
+                } label: {
+                    Label("Oda ekle", systemImage: "plus")
+                        .font(KiraKanitFont.body(13, weight: .semibold))
+                        .foregroundStyle(KiraKanitTokens.Colors.primary(for: scheme))
+                }
+            }
 
             VStack(spacing: 0) {
                 ForEach(Array(report.rooms.enumerated()), id: \.element.id) { idx, room in
                     Button {
                         onSelectRoom(room)
+                        captureRoomTarget = room
                     } label: {
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 2) {
