@@ -1,0 +1,140 @@
+{
+  "version": 1,
+  "mediaHashVectors": [
+    {
+      "id": "empty_bytes",
+      "payloadBase64": "",
+      "expectedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "id": "ascii_sample",
+      "payloadBase64": "S2lyYUthbml0LXYxLXNhbXBsZS1waG90by1ieXRlcw==",
+      "expectedSha256": "cff3396b366511966600aed72d548ddaedd5e87c4e2873bf8e40abaa0c1216bc"
+    },
+    {
+      "id": "turkish_utf8_bytes",
+      "payloadBase64": "S2FkxLFrw7Z5IGRhaXJlIMOnxLFrxLHFnyB0dXRhbmHEn8SxOiDEnyDDvCDFn8SxIMSwIMO2IMOnIMOC",
+      "expectedSha256": "60cff63502db09974f142e2f6b5634c57cb48e73f091d7d2c8ba810cae09f64f"
+    },
+    {
+      "id": "binary_jpeg_header_stub",
+      "payloadBase64": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRof",
+      "expectedSha256": "b6211ce343751005b8e6d57e4985d16fc4eb20ab9d8d879f596fd27d8aaa5963"
+    }
+  ],
+  "manifestVectors": [
+    {
+      "id": "two_rooms_unsorted_input",
+      "reportId": "rep-001",
+      "entries": [
+        {
+          "mediaId": "m-02",
+          "roomId": "r-mutfak",
+          "roomSort": 2,
+          "stepKey": "walls",
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "capturedAtIsoUtc": "2026-03-03T07:45:00Z"
+        },
+        {
+          "mediaId": "m-01",
+          "roomId": "r-salon",
+          "roomSort": 1,
+          "stepKey": "wide",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "capturedAtIsoUtc": "2026-03-03T07:42:00Z"
+        },
+        {
+          "mediaId": "m-03",
+          "roomId": "r-salon",
+          "roomSort": 1,
+          "stepKey": "floor",
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "capturedAtIsoUtc": "2026-03-03T07:43:10Z"
+        }
+      ],
+      "expectedCanonical": "v1\nrep-001\n1|r-salon|floor|m-03|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|2026-03-03T07:43:10Z\n1|r-salon|wide|m-01|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|2026-03-03T07:42:00Z\n2|r-mutfak|walls|m-02|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|2026-03-03T07:45:00Z",
+      "expectedManifestSha256": "a6aed56e884ec2cda381ff732024c82ba70dbb6ff39af2f14b441fe2c434d575"
+    }
+  ],
+  "clockDriftVectors": [
+    {
+      "id": "within_tolerance_30s",
+      "deviceEpochSeconds": 1772523720,
+      "serverEpochSeconds": 1772523750,
+      "toleranceSeconds": 300,
+      "expectedWarning": false,
+      "expectedAbsDriftSeconds": 30
+    },
+    {
+      "id": "exact_boundary_300s",
+      "deviceEpochSeconds": 1772523720,
+      "serverEpochSeconds": 1772524020,
+      "toleranceSeconds": 300,
+      "expectedWarning": false,
+      "expectedAbsDriftSeconds": 300
+    },
+    {
+      "id": "exceeds_tolerance_301s_ahead",
+      "deviceEpochSeconds": 1772524021,
+      "serverEpochSeconds": 1772523720,
+      "toleranceSeconds": 300,
+      "expectedWarning": true,
+      "expectedAbsDriftSeconds": 301
+    }
+  ],
+  "ipPrefixVectors": [
+    {
+      "input": "88.241.17.92",
+      "expected": "88.241"
+    },
+    {
+      "input": "10.0.1.5",
+      "expected": "10.0"
+    },
+    {
+      "input": "2001:db8:85a3::8a2e:370:7334",
+      "expected": "2001:db8"
+    },
+    {
+      "input": "invalid-ip",
+      "expected": "unknown"
+    }
+  ],
+  "turkishCaseVectors": [
+    {
+      "input": "giriş izni",
+      "expectedUpper": "GİRİŞ İZNİ"
+    },
+    {
+      "input": "kısa ışık",
+      "expectedUpper": "KISA IŞIK"
+    },
+    {
+      "input": "İSTANBUL IĞDIR",
+      "expectedLower": "istanbul ığdır"
+    }
+  ],
+  "pdfFilenameVectors": [
+    {
+      "city": "İstanbul",
+      "dateIso": "2026-03-03",
+      "kind": "move_in",
+      "version": 1,
+      "expected": "KiraKanit_Istanbul_2026-03-03_giris_v1.pdf"
+    },
+    {
+      "city": "Şanlıurfa",
+      "dateIso": "2026-12-22",
+      "kind": "move_out",
+      "version": 2,
+      "expected": "KiraKanit_Sanliurfa_2026-12-22_cikis_v2.pdf"
+    },
+    {
+      "city": "İzmir / Karşıyaka",
+      "dateIso": "2026-06-15",
+      "kind": "move_in",
+      "version": 1,
+      "expected": "KiraKanit_Izmir-Karsiyaka_2026-06-15_giris_v1.pdf"
+    }
+  ]
+}

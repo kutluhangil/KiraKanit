@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kirakanit.kutluhangil.dev/schema/integrity-manifest.schema.json",
+  "title": "KiraKanit Integrity Manifest",
+  "type": "object",
+  "required": ["version", "reportId", "entries"],
+  "properties": {
+    "version": { "type": "integer", "const": 1 },
+    "reportId": { "type": "string", "minLength": 1 },
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["mediaId", "roomId", "roomSort", "stepKey", "sha256", "capturedAtIsoUtc"],
+        "properties": {
+          "mediaId": { "type": "string", "minLength": 1 },
+          "roomId": { "type": "string", "minLength": 1 },
+          "roomSort": { "type": "integer", "minimum": 0 },
+          "stepKey": { "type": "string", "minLength": 1 },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "capturedAtIsoUtc": { "type": "string", "format": "date-time" }
+        }
+      }
+    }
+  }
+}

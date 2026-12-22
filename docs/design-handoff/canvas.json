@@ -1,0 +1,52 @@
+{
+  "artboards": [
+    {
+      "file": "Main.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "iPhone · Ana ekran (Liquid Glass)",
+      "radius": 44
+    },
+    {
+      "file": "Android.dc.html",
+      "x": 470,
+      "y": 0,
+      "w": 412,
+      "h": 892,
+      "title": "Android · Ana ekran (Material 3 Expressive)",
+      "radius": 36
+    },
+    {
+      "file": "Unfolded.dc.html",
+      "x": 962,
+      "y": 0,
+      "w": 1180,
+      "h": 844,
+      "title": "iPhone Duo / Android Fold · Açık ekran"
+    }
+  ],
+  "annotations": [
+    {
+      "id": "n1",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 2140,
+      "text": "Teslim · çift onaylı kira teslim tutanağı",
+      "kind": "title1"
+    },
+    {
+      "id": "n2",
+      "x": 0,
+      "y": 960,
+      "w": 440,
+      "text": "Uygulama mahkemede geçerli olduğunu iddia etmez: 'delil olarak sunulabilecek zaman damgalı kayıt' der. Eksik ve hasar turuncu-kahve; kırmızı yok.",
+      "size": 24
+    }
+  ],
+  "launch": {
+    "view": "canvas"
+  }
+}

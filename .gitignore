@@ -1,0 +1,44 @@
+# macOS
+.DS_Store
+*.swp
+*~
+
+# Xcode / Swift
+apps/ios/build/
+apps/ios/DerivedData/
+apps/ios/Packages/**/.build/
+apps/ios/Packages/**/.swiftpm/
+*.xcuserstate
+*.xcuserdata/
+
+# Android / Gradle
+apps/android/.gradle/
+apps/android/.idea/
+apps/android/local.properties
+apps/android/**/build/
+*.iml
+*.hprof
+.cxx/
+
+# Web (Next.js)
+apps/web/.next/
+apps/web/out/
+apps/web/node_modules/
+
+# Node / Tools
+node_modules/
+npm-debug.log*
+.tsx-cache/
+
+# Supabase local
+supabase/.temp/
+supabase/.branches/
+
+# Secrets
+.env
+.env.*
+*.keystore
+*.jks
+*.p8
+*.p12
+*.mobileprovision
