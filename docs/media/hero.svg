@@ -1,0 +1,163 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 440" width="1200" height="440" role="img" aria-label="KiraKanıt — room-by-room rental handover record with SHA-256 photo fingerprints, side-by-side move-in and move-out comparison, and dual-party locked approval">
+<style>
+.bg{animation:bg 12s linear infinite}
+@keyframes bg{0%,8%{fill:#f4f6f9}28%{fill:#1d3b6e}48%,80%{fill:#0b121d}90%,100%{fill:#f4f6f9}}
+.ink{animation:ink 12s linear infinite}
+@keyframes ink{0%,17.5%{fill:#0f1b2d}18.5%,28%{fill:#eef2f8}48%,84.5%{fill:#eef2f8}85.5%,100%{fill:#0f1b2d}}
+.rule{animation:rule 12s linear infinite}
+@keyframes rule{0%,17.5%{stroke:#0f1b2d33}18.5%,28%{stroke:#eef2f833}48%,84.5%{stroke:#eef2f833}85.5%,100%{stroke:#0f1b2d33}}
+.muted{opacity:.74}
+.stars{animation:stars 12s linear infinite}
+@keyframes stars{0%,8%{opacity:0}28%{opacity:.2}48%,80%{opacity:.85}90%,100%{opacity:0}}
+@keyframes tw{0%,100%{opacity:1}50%{opacity:.25}}
+.bezel{animation:bezel 12s linear infinite}
+@keyframes bezel{0%,8%{fill:#fffaf6}28%{fill:#5a2c45}48%,80%{fill:#20121b}90%,100%{fill:#fffaf6}}
+.scr{animation:scr 12s linear infinite}
+@keyframes scr{0%,8%{fill:#fff3ee}28%{fill:#3a1b2c}48%,80%{fill:#140a12}90%,100%{fill:#fff3ee}}
+.rowbg{animation:rowbg 12s linear infinite}
+@keyframes rowbg{0%,8%{fill:#2a142010}28%{fill:#fff0f512}48%,80%{fill:#ffffff0c}90%,100%{fill:#2a142010}}
+.pill{animation:pill 12s linear infinite}
+@keyframes pill{0%,8%{fill:#2a14200d}28%{fill:#fff0f51a}48%,80%{fill:#ffffff12}90%,100%{fill:#2a14200d}}
+.toast{animation:toast 12s linear infinite}
+@keyframes toast{0%,8%{fill:#ffffff}28%{fill:#4a2238}48%,80%{fill:#26121e}90%,100%{fill:#ffffff}}
+.edge{animation:edge 12s linear infinite}
+@keyframes edge{0%,8%{stroke:#2a142024}28%{stroke:#fff0f526}48%,80%{stroke:#ffffff1f}90%,100%{stroke:#2a142024}}
+.shade{animation:shade 12s linear infinite}
+@keyframes shade{0%,8%{fill-opacity:.10}28%{fill-opacity:.22}48%,80%{fill-opacity:.45}90%,100%{fill-opacity:.10}}
+.lit{filter:drop-shadow(0 0 3px currentColor)}
+.caret{animation:blink 1s steps(1) infinite}@keyframes blink{50%{opacity:0}}
+.ping{animation:ping 1.6s ease-out infinite;transform-box:fill-box;transform-origin:center}@keyframes ping{0%{transform:scale(.5);opacity:.9}100%{transform:scale(2.6);opacity:0}}
+.spin{animation:spin 8s linear infinite;transform-box:fill-box;transform-origin:center}@keyframes spin{to{transform:rotate(360deg)}}
+.bob{animation:bob 4s ease-in-out infinite}@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+.scr{animation:scr 12s linear infinite}
+@keyframes scr{0%,8%{fill:#f4f6f9}28%{fill:#162947}48%,80%{fill:#0e1726}90%,100%{fill:#f4f6f9}}
+.cardbg{animation:cardbg 12s linear infinite}
+@keyframes cardbg{0%,8%{fill:#ffffff}28%{fill:#1e355e}48%,80%{fill:#142033}90%,100%{fill:#ffffff}}
+.toast{animation:toast 12s linear infinite}
+@keyframes toast{0%,8%{fill:#ffffff}28%{fill:#1e355e}48%,80%{fill:#142033}90%,100%{fill:#ffffff}}
+.slotbg{animation:slotbg 12s linear infinite}
+@keyframes slotbg{0%,8%{fill:#e9eef5}28%{fill:#274375}48%,80%{fill:#1c2b42}90%,100%{fill:#e9eef5}}
+.navytxt{animation:navytxt 12s linear infinite}
+@keyframes navytxt{0%,8%{fill:#1d3b6e}28%{fill:#9db8ec}48%,80%{fill:#9db8ec}90%,100%{fill:#1d3b6e}}
+.ambertxt{animation:ambertxt 12s linear infinite}
+@keyframes ambertxt{0%,8%{fill:#8a4b00}28%{fill:#f5b562}48%,80%{fill:#f5b562}90%,100%{fill:#8a4b00}}
+.kp1{animation:kp1 12s cubic-bezier(.3,1.3,.5,1) infinite;transform-box:fill-box;transform-origin:center}
+@keyframes kp1{0%{opacity:0;transform:scale(.85)}6.7%{opacity:0;transform:scale(.85)}9.6%{opacity:1;transform:none}94.2%{opacity:1;transform:none}97.1%{opacity:0;transform:scale(.85)}100%{opacity:0;transform:scale(.85)}}
+.kp2{animation:kp2 12s cubic-bezier(.3,1.3,.5,1) infinite;transform-box:fill-box;transform-origin:center}
+@keyframes kp2{0%{opacity:0;transform:scale(.85)}13.3%{opacity:0;transform:scale(.85)}16.3%{opacity:1;transform:none}94.2%{opacity:1;transform:none}97.1%{opacity:0;transform:scale(.85)}100%{opacity:0;transform:scale(.85)}}
+.kp3{animation:kp3 12s cubic-bezier(.3,1.3,.5,1) infinite;transform-box:fill-box;transform-origin:center}
+@keyframes kp3{0%{opacity:0;transform:scale(.85)}20%{opacity:0;transform:scale(.85)}22.9%{opacity:1;transform:none}94.2%{opacity:1;transform:none}97.1%{opacity:0;transform:scale(.85)}100%{opacity:0;transform:scale(.85)}}
+.kp4{animation:kp4 12s cubic-bezier(.3,1.3,.5,1) infinite;transform-box:fill-box;transform-origin:center}
+@keyframes kp4{0%{opacity:0;transform:scale(.85)}26.7%{opacity:0;transform:scale(.85)}29.6%{opacity:1;transform:none}94.2%{opacity:1;transform:none}97.1%{opacity:0;transform:scale(.85)}100%{opacity:0;transform:scale(.85)}}
+.kp5{animation:kp5 12s cubic-bezier(.3,1.3,.5,1) infinite;transform-box:fill-box;transform-origin:center}
+@keyframes kp5{0%{opacity:0;transform:scale(.85)}32.5%{opacity:0;transform:scale(.85)}35.4%{opacity:1;transform:none}94.2%{opacity:1;transform:none}97.1%{opacity:0;transform:scale(.85)}100%{opacity:0;transform:scale(.85)}}
+.kpend{animation:kpend 12s cubic-bezier(.3,1.3,.5,1) infinite}
+@keyframes kpend{0%{opacity:0;transform:none}3.3%{opacity:0;transform:none}6.3%{opacity:1;transform:none}57.5%{opacity:1;transform:none}60.4%{opacity:0;transform:none}100%{opacity:0;transform:none}}
+.klock{animation:klock 12s cubic-bezier(.3,1.3,.5,1) infinite}
+@keyframes klock{0%{opacity:0;transform:none}59.2%{opacity:0;transform:none}62.1%{opacity:1;transform:none}94.2%{opacity:1;transform:none}97.1%{opacity:0;transform:none}100%{opacity:0;transform:none}}
+.khash{animation:khash 12s cubic-bezier(.3,1.3,.5,1) infinite}
+@keyframes khash{0%{opacity:0;transform:translateY(4px)}35.8%{opacity:0;transform:translateY(4px)}38.7%{opacity:1;transform:none}94.2%{opacity:1;transform:none}97.1%{opacity:0;transform:translateY(4px)}100%{opacity:0;transform:translateY(4px)}}
+.kscan{animation:kscan 12s ease-in-out infinite}
+@keyframes kscan{0%{opacity:0;transform:translateX(0)}40%{opacity:0;transform:translateX(0)}43.3%{opacity:1;transform:translateX(0)}53.3%{opacity:1;transform:translateX(44px)}58.3%{opacity:1;transform:translateX(22px)}93.3%{opacity:1;transform:translateX(22px)}96.7%{opacity:0;transform:translateX(22px)}100%{opacity:0;transform:translateX(0)}}
+.kdmg{animation:kdmg 12s cubic-bezier(.3,1.3,.5,1) infinite}
+@keyframes kdmg{0%{opacity:0;transform:none}41.7%{opacity:0;transform:none}44.6%{opacity:1;transform:none}94.2%{opacity:1;transform:none}97.1%{opacity:0;transform:none}100%{opacity:0;transform:none}}
+.kbadge{animation:kbadge 12s cubic-bezier(.3,1.3,.5,1) infinite;transform-box:fill-box;transform-origin:center}
+@keyframes kbadge{0%{opacity:0;transform:scale(.85)}48.3%{opacity:0;transform:scale(.85)}51.2%{opacity:1;transform:none}94.2%{opacity:1;transform:none}97.1%{opacity:0;transform:scale(.85)}100%{opacity:0;transform:scale(.85)}}
+.kseal{animation:kseal 12s cubic-bezier(.3,1.3,.5,1) infinite}
+@keyframes kseal{0%{opacity:0;transform:translateY(-14px)}60%{opacity:0;transform:translateY(-14px)}62.9%{opacity:1;transform:none}91.7%{opacity:1;transform:none}94.6%{opacity:0;transform:translateY(-14px)}100%{opacity:0;transform:translateY(-14px)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<rect class="bg" width="1200" height="440" rx="28" fill="#f4f6f9"/>
+<g class="stars"><circle cx="158.7" cy="233.1" r="1.2" fill="#fff" style="animation:tw 3.7s ease-in-out 1.9s infinite"/><circle cx="157" cy="81.3" r="1.1" fill="#fff" style="animation:tw 2.1s ease-in-out 0.9s infinite"/><circle cx="1137.2" cy="109.9" r="0.9" fill="#fff" style="animation:tw 3.9s ease-in-out 0.3s infinite"/><circle cx="310.9" cy="275.7" r="1.1" fill="#fff" style="animation:tw 2.6s ease-in-out 1.8s infinite"/><circle cx="31.9" cy="236.2" r="1.6" fill="#fff" style="animation:tw 2.8s ease-in-out 1s infinite"/><circle cx="192.5" cy="17.8" r="1.4" fill="#fff" style="animation:tw 1.8s ease-in-out 0.2s infinite"/><circle cx="535.5" cy="34.1" r="1.3" fill="#fff" style="animation:tw 3.3s ease-in-out 1.8s infinite"/><circle cx="735.6" cy="144.3" r="0.9" fill="#fff" style="animation:tw 2.1s ease-in-out 1.9s infinite"/><circle cx="431.2" cy="260.6" r="1" fill="#fff" style="animation:tw 3.8s ease-in-out 1.2s infinite"/><circle cx="696.6" cy="334.5" r="1" fill="#fff" style="animation:tw 2s ease-in-out 0.7s infinite"/><circle cx="796.6" cy="17.9" r="0.8" fill="#fff" style="animation:tw 2.3s ease-in-out 0s infinite"/><circle cx="36.3" cy="74.4" r="0.6" fill="#fff" style="animation:tw 2.3s ease-in-out 0.9s infinite"/><circle cx="164.5" cy="148.9" r="1.4" fill="#fff" style="animation:tw 1.8s ease-in-out 1.8s infinite"/><circle cx="838.8" cy="231.9" r="1.5" fill="#fff" style="animation:tw 2.6s ease-in-out 0.2s infinite"/><circle cx="32" cy="45" r="1.6" fill="#fff" style="animation:tw 3.9s ease-in-out 0.6s infinite"/><circle cx="32.4" cy="269.9" r="1.1" fill="#fff" style="animation:tw 1.6s ease-in-out 0s infinite"/><circle cx="289.9" cy="181.2" r="1.1" fill="#fff" style="animation:tw 1.8s ease-in-out 1.3s infinite"/><circle cx="1104.2" cy="143.3" r="1.4" fill="#fff" style="animation:tw 1.7s ease-in-out 0.4s infinite"/><circle cx="1071.2" cy="86.8" r="0.9" fill="#fff" style="animation:tw 2.8s ease-in-out 0.1s infinite"/><circle cx="533.6" cy="280.5" r="1.2" fill="#fff" style="animation:tw 1.8s ease-in-out 0.4s infinite"/><circle cx="159.5" cy="252.3" r="0.9" fill="#fff" style="animation:tw 2.3s ease-in-out 2s infinite"/><circle cx="905.2" cy="316" r="1.2" fill="#fff" style="animation:tw 1.8s ease-in-out 0.2s infinite"/><circle cx="1152.7" cy="124.5" r="0.8" fill="#fff" style="animation:tw 3.2s ease-in-out 0.6s infinite"/><circle cx="112.9" cy="280.1" r="1.5" fill="#fff" style="animation:tw 2.8s ease-in-out 1.8s infinite"/><circle cx="374.3" cy="23" r="1.1" fill="#fff" style="animation:tw 1.7s ease-in-out 1.4s infinite"/><circle cx="942.4" cy="292.7" r="1.2" fill="#fff" style="animation:tw 2.2s ease-in-out 0.7s infinite"/><circle cx="1114.9" cy="179.1" r="1" fill="#fff" style="animation:tw 3.6s ease-in-out 1.7s infinite"/><circle cx="694.7" cy="124.6" r="0.9" fill="#fff" style="animation:tw 3.6s ease-in-out 0.2s infinite"/><circle cx="1068.9" cy="114.6" r="1.5" fill="#fff" style="animation:tw 2.3s ease-in-out 0s infinite"/><circle cx="401.3" cy="248.8" r="1" fill="#fff" style="animation:tw 2.2s ease-in-out 1.1s infinite"/><circle cx="608.6" cy="293.6" r="0.6" fill="#fff" style="animation:tw 3.4s ease-in-out 1.9s infinite"/><circle cx="971.2" cy="154.6" r="0.8" fill="#fff" style="animation:tw 2s ease-in-out 0.6s infinite"/><circle cx="473.1" cy="203.8" r="1.2" fill="#fff" style="animation:tw 2.2s ease-in-out 1.7s infinite"/><circle cx="240.1" cy="270.7" r="1.4" fill="#fff" style="animation:tw 3.6s ease-in-out 0.5s infinite"/><circle cx="665.4" cy="160.9" r="1.3" fill="#fff" style="animation:tw 3.2s ease-in-out 0.6s infinite"/><circle cx="1065.6" cy="199.6" r="1.6" fill="#fff" style="animation:tw 2s ease-in-out 0.6s infinite"/><circle cx="149.7" cy="191.1" r="1.1" fill="#fff" style="animation:tw 2s ease-in-out 0.7s infinite"/><circle cx="914.1" cy="16.1" r="1.1" fill="#fff" style="animation:tw 3.8s ease-in-out 1.1s infinite"/><circle cx="444.2" cy="158.5" r="1.4" fill="#fff" style="animation:tw 3.9s ease-in-out 1.9s infinite"/><circle cx="554.3" cy="254.5" r="1.2" fill="#fff" style="animation:tw 2.5s ease-in-out 1s infinite"/></g>
+<text class="ink muted" x="60" y="104" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="15" letter-spacing="2.4">SWIFTUI · JETPACK COMPOSE · NEXT.JS · SUPABASE</text>
+<text class="ink" x="58" y="236" font-family="'Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif" font-style="italic" font-size="76" letter-spacing="-1">KiraKanıt.</text>
+<text class="ink muted" x="60" y="296" font-family="'Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif" font-size="20">Room-by-room handover proof, sealed by both sides.</text>
+<line class="rule" x1="60" y1="370" x2="1140" y2="370"/>
+<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13" letter-spacing="1.8">
+  <text class="ink muted" x="60" y="402">SHA-256 · 18 SHARED VECTORS</text>
+  <text class="ink muted" x="600" y="402" text-anchor="middle">LIQUID GLASS · M3 · FOLDABLE</text>
+  <text class="ink muted" x="1140" y="402" text-anchor="end">TR · EN · ZERO TRACKING</text>
+</g>
+<defs><filter id="soft" x="-10%" y="-10%" width="120%" height="140%"><feGaussianBlur stdDeviation="10"/></filter></defs>
+<rect x="652" y="74" width="194" height="284" rx="34" fill="#000" class="shade" filter="url(#soft)"/>
+<rect x="646" y="58" width="206" height="290" rx="34" fill="#15101a"/><rect class="edge" x="646" y="58" width="206" height="290" rx="34" fill="none"/>
+<rect class="scr" x="653" y="65" width="192" height="276" rx="28"/>
+<rect x="723" y="72" width="52" height="15" rx="7.5" fill="#000"/>
+
+    <text class="ink" x="667" y="101" text-anchor="start" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="7" letter-spacing="1.2" opacity="0.55">TUTANAKLARIM</text>
+    <text class="ink" x="667" y="119" font-family="'Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif" font-weight="700" font-size="16">Örnek Daire</text>
+  
+
+    <rect class="cardbg" x="663" y="129" width="172" height="148" rx="18"/>
+    <rect class="edge" x="663" y="129" width="172" height="148" rx="18" fill="none"/>
+    <text class="ink" x="675" y="147" text-anchor="start" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="6.8" letter-spacing="1.1" opacity="0.55">GİRİŞ TUTANAĞI · V1</text>
+    <text class="ink" x="675" y="168" font-family="'Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif" font-weight="700" font-size="16">9 alandan 9'u</text>
+  
+
+    <rect x="675" y="179" width="46" height="19" rx="9" fill="none" stroke="#1d3b6e" stroke-width="1.2"/>
+    <rect x="727" y="179" width="50" height="19" rx="9" fill="none" stroke="#1d3b6e" stroke-width="1.2"/>
+    <rect x="783" y="179" width="42" height="19" rx="9" fill="none" stroke="#1d3b6e" stroke-width="1.2"/>
+    <rect x="675" y="204" width="58" height="19" rx="9" fill="none" stroke="#1d3b6e" stroke-width="1.2"/>
+    <rect x="739" y="204" width="52" height="19" rx="9" fill="none" stroke="#1d3b6e" stroke-width="1.2"/>
+  
+<g class="kp1"><rect x="675" y="179" width="46" height="19" rx="9" fill="#1d3b6e"/><text x="698" y="191.5" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="8" font-weight="700" fill="#fff">Salon</text></g><g class="kp2"><rect x="727" y="179" width="50" height="19" rx="9" fill="#1d3b6e"/><text x="752" y="191.5" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="8" font-weight="700" fill="#fff">Mutfak</text></g><g class="kp3"><rect x="783" y="179" width="42" height="19" rx="9" fill="#1d3b6e"/><text x="804" y="191.5" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="8" font-weight="700" fill="#fff">Banyo</text></g><g class="kp4"><rect x="675" y="204" width="58" height="19" rx="9" fill="#1d3b6e"/><text x="704" y="216.5" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="8" font-weight="700" fill="#fff">Sayaçlar</text></g><g class="kp5"><rect x="739" y="204" width="52" height="19" rx="9" fill="#1d3b6e"/><text x="765" y="216.5" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="8" font-weight="700" fill="#fff">Balkon</text></g>
+<g class="kpend">
+    <circle cx="679" cy="243" r="3.5" fill="#c46a00"/>
+    <text class="ambertxt" x="688" y="246.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="8.2" font-weight="600">Ev sahibi onayı bekleniyor</text>
+  </g>
+<g class="klock">
+    <circle cx="679" cy="243" r="3.5" fill="#9db8ec"/>
+    <text class="navytxt" x="688" y="246.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="8.2" font-weight="700">İki taraf onayladı · Kilitli</text>
+  </g>
+<g class="khash">
+    <rect class="slotbg" x="673" y="254" width="152" height="16" rx="6"/>
+    <text class="ink" x="679" y="265" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="7.2" opacity=".78">SHA-256 · #e8a4f2c90b7d14a5</text>
+  </g>
+
+    <rect class="cardbg" x="663" y="287" width="172" height="42" rx="14"/>
+    <rect class="edge" x="663" y="287" width="172" height="42" rx="14" fill="none"/>
+    <text class="ink" x="675" y="305" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="9" font-weight="700">Mutfak · 11 foto</text>
+    <text class="ambertxt" x="823" y="305" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="8.5" font-weight="700">1 not</text>
+    <text class="ink" x="675" y="319" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="7.2" opacity=".62">Elektrik · Su · Doğalgaz OCR</text>
+  
+
+    <rect class="cardbg" x="882" y="72" width="254" height="202" rx="20"/>
+    <rect class="edge" x="882" y="72" width="254" height="202" rx="20" fill="none"/>
+    <text class="ink" x="898" y="96" text-anchor="start" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="7.5" letter-spacing="1.3" opacity="0.55">KARŞILAŞTIR · MUTFAK</text>
+    <text class="ink" x="898" y="116" font-family="'Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif" font-weight="700" font-size="14.5">Tezgâh, sol köşe</text>
+
+    <!-- Move-in slot -->
+    <rect class="slotbg" x="898" y="128" width="102" height="96" rx="14"/>
+    <rect x="906" y="150" width="86" height="44" rx="6" fill="#1d3b6e" fill-opacity=".14"/>
+    <line x1="916" y1="170" x2="938" y2="178" stroke="#c46a00" stroke-width="1.8" stroke-linecap="round"/>
+    <g class="kdmg">
+      <g transform="translate(927, 174)">
+        <circle class="ping" cx="0" cy="0" r="10" fill="none" stroke="#c46a00" stroke-width="1.5"/>
+      </g>
+      <circle cx="927" cy="174" r="14" fill="#c46a00" fill-opacity=".16" stroke="#c46a00" stroke-width="1.8"/>
+    </g>
+    <text class="ink" x="906" y="216" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="7.2" opacity=".72">GİRİŞ · 03.03</text>
+
+    <!-- Center hinge gap -->
+    <line class="edge" x1="1009" y1="128" x2="1009" y2="224" stroke-dasharray="3 3"/>
+
+    <!-- Move-out slot -->
+    <rect class="slotbg" x="1018" y="128" width="102" height="96" rx="14"/>
+    <rect x="1026" y="150" width="86" height="44" rx="6" fill="#1d3b6e" fill-opacity=".14"/>
+    <line x1="1036" y1="170" x2="1058" y2="178" stroke="#c46a00" stroke-width="1.8" stroke-linecap="round"/>
+    <g class="kscan">
+      <line x1="1032" y1="136" x2="1032" y2="204" stroke="#9db8ec" stroke-width="2" stroke-linecap="round"/>
+    </g>
+    <text class="ink" x="1026" y="216" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="7.2" opacity=".72">ÇIKIŞ · EŞLEŞTİ</text>
+
+    <g class="kbadge">
+      <rect x="898" y="238" width="94" height="15" rx="7.5" fill="#1d3b6e"/><text x="945" y="249" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9" font-weight="700" letter-spacing=".8" fill="#fff">GİRİŞTE VARDI</text>
+      <text class="ink" x="1000" y="249" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8" opacity=".75">TBK 316 · 334</text>
+    </g>
+  
+<g class="kseal"><rect x="882" y="296" width="254" height="46" rx="13" fill="#000" fill-opacity=".18" filter="url(#soft)"/>
+<rect class="toast" x="882" y="292" width="254" height="46" rx="13"/><rect class="edge" x="882" y="292" width="254" height="46" rx="13" fill="none"/>
+<circle cx="906" cy="315" r="12" fill="#c46a00" fill-opacity=".2"/><text x="906" y="319.5" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" font-weight="700" fill="#c46a00">✓</text>
+<text class="ink" x="926" y="311" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11.5" font-weight="700">İki taraf onayladı · Kilitli</text>
+<text class="ink" x="926" y="326" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.5" opacity=".75">OTP doğrulandı · Türkçe PDF hazır</text></g>
+</svg>
