@@ -33,12 +33,20 @@
 		AFCFEE8B9C8D98BDCA9C90AA /* PurchaseManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12DB33CD714F46AC45070118 /* PurchaseManager.swift */; };
 		B0F711A6617AD9F7C5821633 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1836C8AD616F164463BD7268 /* RootView.swift */; };
 		B465667F34422D3EA3A13334 /* inter_500.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 93AFEE523D934B888C092418 /* inter_500.ttf */; };
+		CEF3252A1E24D4A940EC4DAF /* KiraKanitUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56BDD220BF7782B170715560 /* KiraKanitUITests.swift */; };
 		D2F590F134BB9F7AD42BD2A6 /* CameraCaptureBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D6E148C90C84004FA28C9DD /* CameraCaptureBridge.swift */; };
 		DE8F704A7045FBD97EC20F09 /* ReportOverviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7DE8E8D662F6DD8E14BE3B4 /* ReportOverviewView.swift */; };
 		FC61263357FC16C08C5F4806 /* KiraKanitApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9FB89B2B5DAF80E864EA229 /* KiraKanitApp.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		00875C94A640D5AD191631FD /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 9D8119228CC440479E0D7A8A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 3F37D5878C33186F79F30741;
+			remoteInfo = KiraKanit;
+		};
 		4928B5814A4A1C3175477E17 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 9D8119228CC440479E0D7A8A /* Project object */;
@@ -55,6 +63,7 @@
 		12DB33CD714F46AC45070118 /* PurchaseManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PurchaseManager.swift; sourceTree = "<group>"; };
 		1836C8AD616F164463BD7268 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		1C89E47FEA32AAB220C36AF4 /* ApprovalAndPaywallViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApprovalAndPaywallViews.swift; sourceTree = "<group>"; };
+		1E6207E8C5108C855F951FA3 /* KiraKanitUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = KiraKanitUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		2CFE2B4CAA8373BBC95B706E /* source_serif_4_600.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = source_serif_4_600.ttf; sourceTree = "<group>"; };
 		3475AC15F5758382B8A790DD /* MeterOcrExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeterOcrExtractor.swift; sourceTree = "<group>"; };
 		365FD07339892883463408E2 /* UploadQueueManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UploadQueueManager.swift; sourceTree = "<group>"; };
@@ -63,6 +72,7 @@
 		466C57E577836B750F45429B /* DamageAndMetersViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DamageAndMetersViews.swift; sourceTree = "<group>"; };
 		47381E5A73223BFC5C3CD7EE /* SecondaryViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecondaryViews.swift; sourceTree = "<group>"; };
 		4E8049EAFC7731F1786BCF19 /* KiraKanitCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = KiraKanitCore; path = Packages/KiraKanitCore; sourceTree = SOURCE_ROOT; };
+		56BDD220BF7782B170715560 /* KiraKanitUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KiraKanitUITests.swift; sourceTree = "<group>"; };
 		57A7428E1F272BC50BC10BE0 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		5835CE01D402606E3C5E5137 /* PdfExportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PdfExportSheet.swift; sourceTree = "<group>"; };
 		60CD82B455EDC6D817087136 /* PropertyFormView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PropertyFormView.swift; sourceTree = "<group>"; };
@@ -116,6 +126,7 @@
 			children = (
 				EDAB184BABFD3FD2A51A7607 /* KiraKanit.app */,
 				EE1B82534C99EFD7A3A7E9EE /* KiraKanitTests.xctest */,
+				1E6207E8C5108C855F951FA3 /* KiraKanitUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -151,6 +162,7 @@
 				C597AA88E842F829CDFA811B /* Features */,
 				9FC6C43CBE9C9B6A84C1AD59 /* Packages */,
 				CE324B72EFBDABCAE38C44EB /* Tests */,
+				D9636DF00B73A7C2ED4BF6F0 /* UITests */,
 				5078C0BF800B8692F57BDAFA /* Products */,
 			);
 			sourceTree = "<group>";
@@ -211,6 +223,14 @@
 			path = App;
 			sourceTree = "<group>";
 		};
+		D9636DF00B73A7C2ED4BF6F0 /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				56BDD220BF7782B170715560 /* KiraKanitUITests.swift */,
+			);
+			path = UITests;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -254,6 +274,24 @@
 			productReference = EDAB184BABFD3FD2A51A7607 /* KiraKanit.app */;
 			productType = "com.apple.product-type.application";
 		};
+		5E60995ECB77FDB02A0CCFAF /* KiraKanitUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 45DA044C9D9A0939FF971090 /* Build configuration list for PBXNativeTarget "KiraKanitUITests" */;
+			buildPhases = (
+				B3CD1260E4AF4EA7C98BA90D /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C4F4EC651A8B12936C7CE1F5 /* PBXTargetDependency */,
+			);
+			name = KiraKanitUITests;
+			packageProductDependencies = (
+			);
+			productName = KiraKanitUITests;
+			productReference = 1E6207E8C5108C855F951FA3 /* KiraKanitUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -263,6 +301,9 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 2730;
 				TargetAttributes = {
+					5E60995ECB77FDB02A0CCFAF = {
+						TestTargetID = 3F37D5878C33186F79F30741;
+					};
 				};
 			};
 			buildConfigurationList = A4185F1EBD0C567548CD73E0 /* Build configuration list for PBXProject "KiraKanit" */;
@@ -285,6 +326,7 @@
 			targets = (
 				3F37D5878C33186F79F30741 /* KiraKanit */,
 				214E580085C5DEC6B460E212 /* KiraKanitTests */,
+				5E60995ECB77FDB02A0CCFAF /* KiraKanitUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -333,6 +375,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B3CD1260E4AF4EA7C98BA90D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CEF3252A1E24D4A940EC4DAF /* KiraKanitUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		F4A55386B9395701DB8D842E /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -349,9 +399,33 @@
 			target = 3F37D5878C33186F79F30741 /* KiraKanit */;
 			targetProxy = 4928B5814A4A1C3175477E17 /* PBXContainerItemProxy */;
 		};
+		C4F4EC651A8B12936C7CE1F5 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 3F37D5878C33186F79F30741 /* KiraKanit */;
+			targetProxy = 00875C94A640D5AD191631FD /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		1A1274210C4C925C8BE8E7DC /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.kutluhangil.KiraKanitUITests;
+				SDKROOT = iphoneos;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = KiraKanit;
+			};
+			name = Debug;
+		};
 		1E635A4F143286C697076939 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -526,6 +600,25 @@
 			};
 			name = Release;
 		};
+		F4E475670B896229B43BA68A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.kutluhangil.KiraKanitUITests;
+				SDKROOT = iphoneos;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = KiraKanit;
+			};
+			name = Release;
+		};
 		F8CDC2215A8FCF3D5BD2C5CF /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -548,6 +641,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		45DA044C9D9A0939FF971090 /* Build configuration list for PBXNativeTarget "KiraKanitUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1A1274210C4C925C8BE8E7DC /* Debug */,
+				F4E475670B896229B43BA68A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		6064D0A0F77963BB4FBD01F4 /* Build configuration list for PBXNativeTarget "KiraKanit" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
