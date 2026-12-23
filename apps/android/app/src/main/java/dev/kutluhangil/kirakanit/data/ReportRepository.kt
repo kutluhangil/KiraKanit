@@ -1,19 +1,50 @@
 package dev.kutluhangil.kirakanit.data
 
-import dev.kutluhangil.kirakanit.core.integrity.CaptureStep
 import dev.kutluhangil.kirakanit.core.integrity.DamageSeverity
 import dev.kutluhangil.kirakanit.core.integrity.IntegrityEngine
 import dev.kutluhangil.kirakanit.core.integrity.MeterKind
 import dev.kutluhangil.kirakanit.core.integrity.NormalizedCircle
-import dev.kutluhangil.kirakanit.core.integrity.PartyRole
 import dev.kutluhangil.kirakanit.core.integrity.ReportKind
 import dev.kutluhangil.kirakanit.core.integrity.ReportStatus
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.io.File
 import java.time.Instant
 import java.util.UUID
 
-class ReportRepository(initialReports: List<InspectionReport> = listOf(InspectionReport.demoReport())) {
-    private val _reports = initialReports.toMutableList()
+class ReportRepository(
+    initialReports: List<InspectionReport> = listOf(InspectionReport.demoReport()),
+    private val storageFile: File? = null,
+    private val mediaDir: File? = null
+) {
+    private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
+    private val _reports: MutableList<InspectionReport> = loadInitial(initialReports)
     val reports: List<InspectionReport> get() = _reports.toList()
+
+    private fun loadInitial(fallback: List<InspectionReport>): MutableList<InspectionReport> {
+        val file = storageFile
+        if (file != null && file.exists()) {
+            val loaded = runCatching {
+                json.decodeFromString<List<InspectionReport>>(file.readText(Charsets.UTF_8))
+            }.getOrNull()
+            if (!loaded.isNullOrEmpty()) return loaded.toMutableList()
+        }
+        return fallback.toMutableList()
+    }
+
+    private fun persist() {
+        val file = storageFile ?: return
+        file.parentFile?.mkdirs()
+        file.writeText(json.encodeToString(_reports), Charsets.UTF_8)
+    }
+
+    fun exportJsonBackup(): String = json.encodeToString(_reports)
+
+    fun deleteAllLocalData() {
+        _reports.clear()
+        storageFile?.delete()
+        mediaDir?.listFiles()?.forEach { it.delete() }
+    }
 
     fun createPropertyReport(
         label: String,
@@ -49,6 +80,7 @@ class ReportRepository(initialReports: List<InspectionReport> = listOf(Inspectio
         )
         val withHash = base.copy(manifestSha256 = base.computeManifestSha256())
         _reports.add(0, withHash)
+        persist()
         return withHash
     }
 
@@ -67,6 +99,7 @@ class ReportRepository(initialReports: List<InspectionReport> = listOf(Inspectio
             )
         )
         _reports[idx] = updated
+        persist()
         return updated
     }
 
@@ -84,8 +117,15 @@ class ReportRepository(initialReports: List<InspectionReport> = listOf(Inspectio
         val rmIdx = report.rooms.indexOfFirst { it.id == roomId }
         if (rmIdx < 0) return null
 
+        val mediaId = UUID.randomUUID().toString()
+        val ext = if (kind == "video") "mp4" else "jpg"
+        mediaDir?.let { dir ->
+            dir.mkdirs()
+            File(dir, "$mediaId.$ext").writeBytes(rawBytes)
+        }
+
         val media = MediaRecord(
-            id = UUID.randomUUID().toString(),
+            id = mediaId,
             roomId = roomId,
             stepKey = stepKey,
             kind = kind,
@@ -99,6 +139,7 @@ class ReportRepository(initialReports: List<InspectionReport> = listOf(Inspectio
         val updatedBase = report.copy(rooms = updatedRooms)
         val updated = updatedBase.copy(manifestSha256 = updatedBase.computeManifestSha256())
         _reports[rIdx] = updated
+        persist()
         return updated to media
     }
 
@@ -130,6 +171,7 @@ class ReportRepository(initialReports: List<InspectionReport> = listOf(Inspectio
         updatedRooms[rmIdx] = room.copy(damages = room.damages + damage)
         val updated = report.copy(rooms = updatedRooms)
         _reports[rIdx] = updated
+        persist()
         return updated
     }
 
@@ -147,6 +189,7 @@ class ReportRepository(initialReports: List<InspectionReport> = listOf(Inspectio
         }
         val updated = report.copy(meters = updatedMeters)
         _reports[rIdx] = updated
+        persist()
         return updated
     }
 
@@ -169,8 +212,8 @@ class ReportRepository(initialReports: List<InspectionReport> = listOf(Inspectio
             manifestSha256 = manifest
         )
         _reports[rIdx] = updated
-        // ipPrefix & verifiedEmail are persisted in approval record on server / local log
         require(ipPrefix.isNotEmpty() && verifiedEmail.contains("@"))
+        persist()
         return updated
     }
 
@@ -183,6 +226,7 @@ class ReportRepository(initialReports: List<InspectionReport> = listOf(Inspectio
         )
         val next = nextBase.copy(manifestSha256 = nextBase.computeManifestSha256())
         _reports.add(0, next)
+        persist()
         return next
     }
 
@@ -218,6 +262,7 @@ class ReportRepository(initialReports: List<InspectionReport> = listOf(Inspectio
         )
         val moveOut = base.copy(manifestSha256 = base.computeManifestSha256())
         _reports.add(0, moveOut)
+        persist()
         return moveOut
     }
 }

@@ -1,5 +1,9 @@
 package dev.kutluhangil.kirakanit.ui
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -31,12 +35,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import dev.kutluhangil.kirakanit.core.designsystem.KiraKanitSpacing
 import dev.kutluhangil.kirakanit.core.integrity.CaptureStep
 import dev.kutluhangil.kirakanit.core.integrity.PartyRole
+import dev.kutluhangil.kirakanit.data.MediaRecord
 import dev.kutluhangil.kirakanit.data.PartyMember
 import dev.kutluhangil.kirakanit.data.RoomRecord
+import java.io.File
 import java.util.UUID
 
 @Composable
@@ -90,11 +98,38 @@ fun GuidedCaptureScreen(
     room: RoomRecord,
     tabletopMode: Boolean,
     onClose: () -> Unit,
-    onCaptureStep: (stepKey: String, rawBytes: ByteArray) -> Unit
+    onCaptureStep: (stepKey: String, rawBytes: ByteArray, kind: String) -> Unit,
+    onAnnotateLastPhoto: (MediaRecord) -> Unit = {}
 ) {
+    val context = LocalContext.current
     val steps = CaptureStep.standardSteps
     var stepIndex by remember { mutableIntStateOf(0) }
     val step = steps[stepIndex.coerceIn(0, steps.lastIndex)]
+    var pendingPhotoFile by remember { mutableStateOf<File?>(null) }
+
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        val file = pendingPhotoFile
+        if (success && file != null && file.exists()) {
+            val bytes = file.readBytes()
+            if (bytes.isNotEmpty()) {
+                onCaptureStep(step.key, bytes, "photo")
+                if (stepIndex < steps.lastIndex) stepIndex += 1
+            }
+            file.delete()
+        }
+    }
+
+    val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        if (uri != null) {
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                val bytes = stream.readBytes()
+                if (bytes.isNotEmpty()) {
+                    onCaptureStep(step.key, bytes, "photo")
+                    if (stepIndex < steps.lastIndex) stepIndex += 1
+                }
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -181,15 +216,38 @@ fun GuidedCaptureScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                Button(
-                    onClick = {
-                        val payload = "android-capture-${room.id}-${step.key}-${System.currentTimeMillis()}".toByteArray(Charsets.UTF_8)
-                        onCaptureStep(step.key, payload)
-                        if (stepIndex < steps.lastIndex) stepIndex += 1
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Bu adımı çek (${step.titleTr})")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = {
+                            runCatching {
+                                val tmp = File(context.cacheDir, "capture_${System.currentTimeMillis()}.jpg")
+                                pendingPhotoFile = tmp
+                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", tmp)
+                                cameraLauncher.launch(uri)
+                            }.onFailure {
+                                val fallback = "android-capture-${room.id}-${step.key}-${System.currentTimeMillis()}".toByteArray(Charsets.UTF_8)
+                                onCaptureStep(step.key, fallback, "photo")
+                                if (stepIndex < steps.lastIndex) stepIndex += 1
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Kamera")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Arşiv")
+                    }
+                    val lastMedia = room.media.lastOrNull()
+                    if (lastMedia != null) {
+                        OutlinedButton(onClick = { onAnnotateLastPhoto(lastMedia) }) {
+                            Text("Hasar")
+                        }
+                    }
                 }
             }
         }

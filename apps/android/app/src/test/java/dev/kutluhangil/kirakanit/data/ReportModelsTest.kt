@@ -155,4 +155,26 @@ class ReportModelsTest {
         val paid = free.copy(unlockedReportPack = true)
         assertEquals(true, paid.canExportOrShare(isDemoReport = false))
     }
+
+    @Test
+    fun blok3AndroidRepositoryPersistsReportsAndMediaToDisk() {
+        val tmpDir = kotlin.io.path.createTempDirectory("kk-android-persist").toFile()
+        try {
+            val storeFile = java.io.File(tmpDir, "store.json")
+            val mediaDir = java.io.File(tmpDir, "media")
+            val repo1 = ReportRepository(emptyList(), storageFile = storeFile, mediaDir = mediaDir)
+            val created = repo1.createPropertyReport("Üsküdar Daire", "Kuzguncuk", "İstanbul")
+            val payload = "real-jpeg-bytes".toByteArray(Charsets.UTF_8)
+            val captured = repo1.addCapturedMedia(created.id, created.rooms.first().id, "wide", payload)
+            assertNotNull(captured)
+            assertEquals(true, java.io.File(mediaDir, "${captured!!.second.id}.jpg").exists())
+
+            val repo2 = ReportRepository(emptyList(), storageFile = storeFile, mediaDir = mediaDir)
+            assertEquals(1, repo2.reports.size)
+            assertEquals("Üsküdar Daire", repo2.reports.first().propertyLabel)
+            assertEquals(1, repo2.reports.first().completedRoomCount)
+        } finally {
+            tmpDir.deleteRecursively()
+        }
+    }
 }
