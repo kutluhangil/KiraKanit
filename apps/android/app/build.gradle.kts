@@ -56,6 +56,8 @@ dependencies {
     implementation(libs.androidx.compose.material3.window.size)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.datastore.preferences)
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.window)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)

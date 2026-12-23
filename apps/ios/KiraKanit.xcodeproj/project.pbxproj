@@ -17,6 +17,7 @@
 		41AC2CFCB34A84D290CA8F8E /* KiraKanitTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD781A84F1ADC2D74E925382 /* KiraKanitTheme.swift */; };
 		426B8897B36A4DFA1EA5CA35 /* source_serif_4_700.ttf in Resources */ = {isa = PBXBuildFile; fileRef = BAFA88F8F0E082B5C8BE7CB6 /* source_serif_4_700.ttf */; };
 		43834916ACB6B658364A9D04 /* ApprovalAndPaywallViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C89E47FEA32AAB220C36AF4 /* ApprovalAndPaywallViews.swift */; };
+		46CDF4837628AB373DFBC9CE /* SupabaseClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6663FE58A68464565865C21 /* SupabaseClient.swift */; };
 		4A8C6CD944E373413702B609 /* inter_600.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 048F83F3F6F7B10AD5864EBE /* inter_600.ttf */; };
 		4D579EFDD0E98BE7CF5E910F /* PdfExportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5835CE01D402606E3C5E5137 /* PdfExportSheet.swift */; };
 		5B9E053CC81F95823BE3CBDC /* LocationDistrictProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5A36E6DDE2086252526B1C3 /* LocationDistrictProvider.swift */; };
@@ -73,6 +74,7 @@
 		B7DE8E8D662F6DD8E14BE3B4 /* ReportOverviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportOverviewView.swift; sourceTree = "<group>"; };
 		B9FB89B2B5DAF80E864EA229 /* KiraKanitApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KiraKanitApp.swift; sourceTree = "<group>"; };
 		BAFA88F8F0E082B5C8BE7CB6 /* source_serif_4_700.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = source_serif_4_700.ttf; sourceTree = "<group>"; };
+		C6663FE58A68464565865C21 /* SupabaseClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseClient.swift; sourceTree = "<group>"; };
 		C89529067C4454CAF543912B /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		EDAB184BABFD3FD2A51A7607 /* KiraKanit.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = KiraKanit.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		EE1B82534C99EFD7A3A7E9EE /* KiraKanitTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = KiraKanitTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -160,6 +162,7 @@
 				3475AC15F5758382B8A790DD /* MeterOcrExtractor.swift */,
 				1253941EBD26FF9487EAC1C4 /* Models.swift */,
 				12DB33CD714F46AC45070118 /* PurchaseManager.swift */,
+				C6663FE58A68464565865C21 /* SupabaseClient.swift */,
 				365FD07339892883463408E2 /* UploadQueueManager.swift */,
 			);
 			path = Data;
@@ -324,6 +327,7 @@
 				DE8F704A7045FBD97EC20F09 /* ReportOverviewView.swift in Sources */,
 				B0F711A6617AD9F7C5821633 /* RootView.swift in Sources */,
 				2BE7873A549F182ADA857DEC /* SecondaryViews.swift in Sources */,
+				46CDF4837628AB373DFBC9CE /* SupabaseClient.swift in Sources */,
 				6D159FF44C4E9D1B9C248DB3 /* Tokens.swift in Sources */,
 				24AD1E22859353C33D4CD6B6 /* UploadQueueManager.swift in Sources */,
 			);
