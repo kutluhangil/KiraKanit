@@ -17,6 +17,8 @@ public struct GuidedCaptureView: View {
     @State private var tabletopMode = false
     @State private var captureFeedbackTrigger = 0
     @State private var lastCaptured: MediaRecord?
+    @State private var activeCameraMode: CameraCaptureMediaType?
+    @State private var locationProvider = LocationDistrictProvider()
 
     private let steps = CaptureStep.standardSteps
 
@@ -86,10 +88,29 @@ public struct GuidedCaptureView: View {
                 guard let newItem else { return }
                 Task {
                     if let data = try? await newItem.loadTransferable(type: Data.self) {
-                        recordPhoto(rawBytes: data)
+                        recordPhoto(rawBytes: data, kind: "photo")
                     }
                     selectedPhotoItem = nil
                 }
+            }
+            .fullScreenCover(isPresented: Binding(
+                get: { activeCameraMode != nil },
+                set: { if !$0 { activeCameraMode = nil } }
+            )) {
+                if let mode = activeCameraMode {
+                    CameraPickerView(
+                        mediaType: mode,
+                        onCaptured: { bytes, kind in
+                            recordPhoto(rawBytes: bytes, kind: kind)
+                            activeCameraMode = nil
+                        },
+                        onCancel: { activeCameraMode = nil }
+                    )
+                    .ignoresSafeArea()
+                }
+            }
+            .onAppear {
+                locationProvider.requestDistrictIfPermitted()
             }
         }
     }
@@ -149,13 +170,7 @@ public struct GuidedCaptureView: View {
                 }
 
                 Button {
-                    let bytes = PdfReportGenerator.makeSyntheticJpeg(
-                        width: 800,
-                        height: 600,
-                        seed: Int.random(in: 1...9999),
-                        quality: 0.78
-                    )
-                    recordPhoto(rawBytes: bytes)
+                    triggerCapture(mode: .photo)
                 } label: {
                     ZStack {
                         Circle()
@@ -167,6 +182,20 @@ public struct GuidedCaptureView: View {
                     }
                 }
                 .accessibilityLabel("Fotoğraf çek")
+
+                Button {
+                    triggerCapture(mode: .video)
+                } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: "video")
+                            .font(.title3)
+                        Text("Video")
+                            .font(KiraKanitFont.body(11, weight: .medium))
+                    }
+                    .foregroundStyle(.white)
+                    .frame(width: 52, height: 52)
+                }
+                .accessibilityLabel("Video çek (en fazla 60 saniye)")
 
                 Button {
                     if let target = lastCaptured ?? room?.media.last {
@@ -235,13 +264,7 @@ public struct GuidedCaptureView: View {
 
             HStack(spacing: 12) {
                 Button {
-                    let bytes = PdfReportGenerator.makeSyntheticJpeg(
-                        width: 800,
-                        height: 600,
-                        seed: Int.random(in: 1...9999),
-                        quality: 0.78
-                    )
-                    recordPhoto(rawBytes: bytes)
+                    triggerCapture(mode: .photo)
                 } label: {
                     Label("Bu adımı çek", systemImage: "camera.fill")
                         .font(KiraKanitFont.body(15, weight: .semibold))
@@ -292,11 +315,27 @@ public struct GuidedCaptureView: View {
         }
     }
 
-    private func recordPhoto(rawBytes: Data) {
+    private func triggerCapture(mode: CameraCaptureMediaType) {
+        if CameraPickerView.isCameraAvailable {
+            activeCameraMode = mode
+        } else {
+            // Simulator fallback (no camera hardware): record deterministic original bytes
+            let bytes = PdfReportGenerator.makeSyntheticJpeg(
+                width: 800,
+                height: 600,
+                seed: Int.random(in: 1...9999),
+                quality: 0.78
+            )
+            recordPhoto(rawBytes: bytes, kind: mode == .video ? "video" : "photo")
+        }
+    }
+
+    private func recordPhoto(rawBytes: Data, kind: String = "photo") {
         if let saved = store.addCapturedMedia(
             reportId: reportId,
             roomId: roomId,
             stepKey: currentStep.key,
+            kind: kind,
             rawBytes: rawBytes
         ) {
             lastCaptured = saved

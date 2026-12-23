@@ -269,6 +269,25 @@ public enum PdfReportGenerator {
         return mutableData as Data
     }
 
+    private static func resolveEmbeddedFont(size: CGFloat, bold: Bool, serif: Bool = false) -> CTFont {
+        let candidates: [String]
+        if serif {
+            candidates = bold ? ["source_serif_4_700", "source_serif_4_600"] : ["source_serif_4_600", "source_serif_4_700"]
+        } else {
+            candidates = bold ? ["inter_600", "inter_700"] : ["inter_400", "inter_500"]
+        }
+        for name in candidates {
+            if let url = Bundle.main.url(forResource: name, withExtension: "ttf", subdirectory: "Fonts")
+                ?? Bundle.main.url(forResource: name, withExtension: "ttf"),
+               let provider = CGDataProvider(url: url as CFURL),
+               let cgFont = CGFont(provider) {
+                return CTFontCreateWithGraphicsFont(cgFont, size, nil, nil)
+            }
+        }
+        let fallbackName: CFString = (bold ? "Helvetica-Bold" : "Helvetica") as CFString
+        return CTFontCreateWithName(fallbackName, size, nil)
+    }
+
     private static func drawText(
         _ ctx: CGContext,
         _ text: String,
@@ -276,10 +295,10 @@ public enum PdfReportGenerator {
         y: CGFloat,
         size: CGFloat,
         bold: Bool,
-        color: CGColor
+        color: CGColor,
+        serif: Bool = false
     ) {
-        let fontName: CFString = (bold ? "Helvetica-Bold" : "Helvetica") as CFString
-        let font = CTFontCreateWithName(fontName, size, nil)
+        let font = resolveEmbeddedFont(size: size, bold: bold, serif: serif)
         let attrs: [CFString: Any] = [
             kCTFontAttributeName: font,
             kCTForegroundColorAttributeName: color

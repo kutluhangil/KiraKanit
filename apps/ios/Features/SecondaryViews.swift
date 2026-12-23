@@ -324,6 +324,7 @@ public struct SettingsView: View {
     @Bindable var store: KiraKanitStore
     @State private var purchaseManager = PurchaseManager()
     @State private var showPdfPreview = false
+    @State private var showPaywall = false
     @State private var showDeleteConfirm = false
 
     public init(store: KiraKanitStore) {
@@ -340,6 +341,11 @@ public struct SettingsView: View {
                         Label("PDF tutanak önizle ve dışa aktar", systemImage: "doc.richtext")
                     }
                     .accessibilityHint("Türkçe karakterli ve SHA-256 parmak izli PDF tutanak oluşturur.")
+                }
+                Button {
+                    showPaywall = true
+                } label: {
+                    Label("Tutanak paketini incele", systemImage: "bag")
                 }
                 Button {
                     Task { await purchaseManager.restorePurchases() }
@@ -370,6 +376,9 @@ public struct SettingsView: View {
             if let report = store.activeReport {
                 PdfPreviewSheet(store: store, report: report)
             }
+        }
+        .sheet(isPresented: $showPaywall) {
+            PaywallSheet(purchaseManager: purchaseManager)
         }
         .alert("Tüm kayıtlar silinsin mi?", isPresented: $showDeleteConfirm) {
             Button("Vazgeç", role: .cancel) {}

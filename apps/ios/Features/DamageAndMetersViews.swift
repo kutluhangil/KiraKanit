@@ -1,4 +1,5 @@
 import KiraKanitCore
+import PhotosUI
 import SwiftUI
 
 public struct DamageAnnotationView: View {
@@ -210,6 +211,8 @@ private struct MeterRowEditor: View {
     let reportId: String
     let meter: MeterReading
     @State private var draftValue: String
+    @State private var selectedPhoto: PhotosPickerItem?
+    @State private var ocrBusy = false
 
     init(store: KiraKanitStore, reportId: String, meter: MeterReading) {
         self.store = store
@@ -219,26 +222,48 @@ private struct MeterRowEditor: View {
     }
 
     var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(meter.kind.labelTR)
-                    .font(KiraKanitFont.body(15, weight: .semibold))
-                Text(meter.ocrConfirmed ? "Onaylandı (\(meter.kind.unit))" : "Değer girin (\(meter.kind.unit))")
-                    .font(KiraKanitFont.body(12))
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            TextField("0", text: $draftValue)
-                .keyboardType(.decimalPad)
-                .multilineTextAlignment(.trailing)
-                .frame(width: 110)
-                .onSubmit {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(meter.kind.labelTR)
+                        .font(KiraKanitFont.body(15, weight: .semibold))
+                    Text(meter.ocrConfirmed ? "Onaylandı (\(meter.kind.unit))" : "Değer girin veya OCR okutun (\(meter.kind.unit))")
+                        .font(KiraKanitFont.body(12))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                TextField("0", text: $draftValue)
+                    .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 96)
+                    .onSubmit {
+                        store.updateMeter(reportId: reportId, kind: meter.kind, value: draftValue, ocrConfirmed: true)
+                    }
+                Button("Onayla") {
                     store.updateMeter(reportId: reportId, kind: meter.kind, value: draftValue, ocrConfirmed: true)
                 }
-            Button("Onayla") {
-                store.updateMeter(reportId: reportId, kind: meter.kind, value: draftValue, ocrConfirmed: true)
+                .buttonStyle(.bordered)
             }
-            .buttonStyle(.bordered)
+            HStack {
+                PhotosPicker(selection: $selectedPhoto, matching: .images) {
+                    Label(ocrBusy ? "OCR okunuyor..." : "Fotoğraftan OCR oku", systemImage: "text.viewfinder")
+                        .font(KiraKanitFont.body(12.5, weight: .semibold))
+                }
+                .disabled(ocrBusy)
+            }
+        }
+        .onChange(of: selectedPhoto) { _, item in
+            guard let item else { return }
+            ocrBusy = true
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self),
+                   let recognized = await MeterOcrExtractor.recognizeMeterReading(from: data) {
+                    draftValue = recognized
+                    store.updateMeter(reportId: reportId, kind: meter.kind, value: recognized, ocrConfirmed: false)
+                }
+                ocrBusy = false
+                selectedPhoto = nil
+            }
         }
     }
 }

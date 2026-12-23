@@ -10,6 +10,9 @@ public struct ReportOverviewView: View {
     @State private var captureRoomTarget: RoomRecord?
     @State private var annotateTarget: (roomId: String, media: MediaRecord)?
     @State private var showDamagesAndMeters = false
+    @State private var showApprovalSheet = false
+    @State private var showPaywall = false
+    @State private var purchaseManager = PurchaseManager()
     @State private var showAddRoomPrompt = false
     @State private var customRoomName = ""
 
@@ -97,6 +100,14 @@ public struct ReportOverviewView: View {
                     }
             }
         }
+        .sheet(isPresented: $showApprovalSheet) {
+            if let report = store.activeReport {
+                ApprovalAndVersionSheet(store: store, report: report)
+            }
+        }
+        .sheet(isPresented: $showPaywall) {
+            PaywallSheet(purchaseManager: purchaseManager)
+        }
         .alert("Özel oda ekle", isPresented: $showAddRoomPrompt) {
             TextField("Oda adı (ör. Kiler)", text: $customRoomName)
             Button("Vazgeç", role: .cancel) { customRoomName = "" }
@@ -132,7 +143,9 @@ public struct ReportOverviewView: View {
             .kiraGlassCircle()
             .accessibilityLabel("Yeni mülk ekle")
 
-            ShareLink(item: "KiraKanıt · \(report.propertyLabel) · #\(String((report.manifestSha256 ?? "").prefix(16)))") {
+            Button {
+                showApprovalSheet = true
+            } label: {
                 Image(systemName: "person.2")
                     .font(.system(size: 18, weight: .medium))
                     .foregroundStyle(KiraKanitTokens.Colors.ink(for: scheme))
