@@ -2,8 +2,14 @@ import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { extractIpPrefix, sha256Hex } from "@/lib/crypto";
 import { getDb } from "@/lib/db";
+import { checkRateLimit, clientIpKey } from "@/lib/rateLimit";
+
+const MAX_INVITE_OTP_ATTEMPTS = 5;
 
 export async function POST(req: NextRequest) {
+  const rl = checkRateLimit(`web-approve:${clientIpKey(req)}`, 15, 10 * 60 * 1000);
+  if (!rl.allowed) return rl.response;
+
   try {
     const { token, email, otp, decision, note } = (await req.json()) as {
       token?: string;
@@ -24,7 +30,7 @@ export async function POST(req: NextRequest) {
     const tokenHash = sha256Hex(String(token));
     const invite = db
       .prepare(
-        `SELECT id, report_id, party_id, otp_hash, otp_expires_at, expires_at
+        `SELECT id, report_id, party_id, otp_hash, otp_expires_at, otp_attempts, expires_at
          FROM report_invites WHERE token_hash = ?`
       )
       .get(tokenHash) as
@@ -34,6 +40,7 @@ export async function POST(req: NextRequest) {
           party_id: string | null;
           otp_hash: string | null;
           otp_expires_at: string | null;
+          otp_attempts: number;
           expires_at: string;
         }
       | undefined;
@@ -42,14 +49,41 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Davet bağlantısı geçersiz veya süresi dolmuş." }, { status: 404 });
     }
 
-    const normalizedEmail = String(email).trim().toLowerCase();
-    const otpHash = sha256Hex(`${normalizedEmail}:${String(otp).trim()}`);
     if (
       !invite.otp_hash ||
-      invite.otp_hash !== otpHash ||
+      invite.otp_attempts >= MAX_INVITE_OTP_ATTEMPTS ||
       (invite.otp_expires_at && new Date(invite.otp_expires_at).getTime() < Date.now())
     ) {
-      return NextResponse.json({ error: "Doğrulama kodu geçersiz veya süresi dolmuş." }, { status: 403 });
+      return NextResponse.json(
+        { error: "Doğrulama kodu geçersiz, kilitlenmiş veya süresi dolmuş. Yeni kod isteyin." },
+        { status: 403 }
+      );
+    }
+
+    const normalizedEmail = String(email).trim().toLowerCase();
+    const otpHash = sha256Hex(`${normalizedEmail}:${String(otp).trim()}`);
+    if (invite.otp_hash !== otpHash) {
+      const nextAttempts = invite.otp_attempts + 1;
+      if (nextAttempts >= MAX_INVITE_OTP_ATTEMPTS) {
+        db.prepare(
+          "UPDATE report_invites SET otp_attempts = ?, otp_hash = NULL, otp_expires_at = NULL WHERE id = ?"
+        ).run(nextAttempts, invite.id);
+      } else {
+        db.prepare("UPDATE report_invites SET otp_attempts = ? WHERE id = ?").run(
+          nextAttempts,
+          invite.id
+        );
+      }
+      const remaining = Math.max(0, MAX_INVITE_OTP_ATTEMPTS - nextAttempts);
+      return NextResponse.json(
+        {
+          error:
+            remaining > 0
+              ? `Doğrulama kodu hatalı (kalan deneme: ${remaining}).`
+              : "Çok fazla hatalı deneme nedeniyle doğrulama kodu iptal edildi; yeni kod isteyin.",
+        },
+        { status: 403 }
+      );
     }
 
     const report = db
@@ -98,7 +132,7 @@ export async function POST(req: NextRequest) {
       }
 
       db.prepare(
-        "UPDATE report_invites SET used_at = ?, otp_hash = NULL, otp_expires_at = NULL WHERE id = ?"
+        "UPDATE report_invites SET used_at = ?, otp_hash = NULL, otp_expires_at = NULL, otp_attempts = 0 WHERE id = ?"
       ).run(nowIso, invite.id);
 
       db.exec("COMMIT");

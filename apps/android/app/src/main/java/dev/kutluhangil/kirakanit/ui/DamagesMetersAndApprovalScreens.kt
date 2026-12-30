@@ -39,14 +39,17 @@ import dev.kutluhangil.kirakanit.core.designsystem.LocalKiraKanitColors
 import dev.kutluhangil.kirakanit.core.integrity.DamageSeverity
 import dev.kutluhangil.kirakanit.core.integrity.MeterKind
 import dev.kutluhangil.kirakanit.core.integrity.MeterOcrParser
+import dev.kutluhangil.kirakanit.core.integrity.ReportKind
 import dev.kutluhangil.kirakanit.core.integrity.ReportStatus
 import dev.kutluhangil.kirakanit.data.InspectionReport
+import dev.kutluhangil.kirakanit.data.MoveOutHandover
+import dev.kutluhangil.kirakanit.data.TurkeyHandoverDetails
 import kotlinx.coroutines.launch
 
 @Composable
 fun DamagesAndMetersScreen(
     report: InspectionReport,
-    onUpdateMeter: (MeterKind, String) -> Unit,
+    onUpdateMeter: (MeterKind, String, String) -> Unit,
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
@@ -66,7 +69,8 @@ fun DamagesAndMetersScreen(
                         val lines = visionText.textBlocks.flatMap { blk -> blk.lines.map { it.text } }
                         val reading = MeterOcrParser.extractReading(lines)
                         if (reading != null) {
-                            onUpdateMeter(kind, reading)
+                            val existingSub = report.meters.firstOrNull { it.kind == kind }?.subscriberNo.orEmpty()
+                            onUpdateMeter(kind, reading, existingSub)
                             ocrStatus = "${kind.labelTr} OCR okundu: $reading (lütfen kontrol edip onaylayın)."
                         } else {
                             ocrStatus = "Fotoğraftan sayaç rakamı okunamadı; elle girebilirsiniz."
@@ -94,12 +98,13 @@ fun DamagesAndMetersScreen(
                 OutlinedButton(onClick = onClose) { Text("Kapat") }
             }
 
-            Text("Sayaçlar (ML Kit OCR Onaylı)", style = MaterialTheme.typography.titleLarge)
+            Text("Sayaçlar ve Tesisat Numaraları (OCR Onaylı)", style = MaterialTheme.typography.titleLarge)
             if (ocrStatus != null) {
                 Text(ocrStatus!!, style = MaterialTheme.typography.bodySmall, color = ext.pendingText)
             }
             report.meters.forEach { meter ->
                 var draft by remember(meter.kind, meter.value) { mutableStateOf(meter.value) }
+                var subDraft by remember(meter.kind, meter.subscriberNo) { mutableStateOf(meter.subscriberNo) }
                 Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(18.dp)) {
                     Column(
                         modifier = Modifier
@@ -117,10 +122,16 @@ fun DamagesAndMetersScreen(
                                 label = { Text("${meter.kind.labelTr} (${meter.kind.unit})") },
                                 modifier = Modifier.weight(1f)
                             )
-                            Button(onClick = { onUpdateMeter(meter.kind, draft) }) {
+                            Button(onClick = { onUpdateMeter(meter.kind, draft, subDraft) }) {
                                 Text(if (meter.ocrConfirmed) "Güncelle" else "Onayla")
                             }
                         }
+                        OutlinedTextField(
+                            value = subDraft,
+                            onValueChange = { subDraft = it },
+                            label = { Text("Tesisat / Abone No (İSKİ, İGDAŞ, CK vb.)") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                         OutlinedButton(
                             onClick = {
                                 ocrTargetKind = meter.kind
@@ -162,6 +173,9 @@ fun DamagesAndMetersScreen(
 fun ApprovalAndVersionScreen(
     report: InspectionReport,
     onCreateCloudShareLink: suspend (recipientEmail: String?) -> Result<String>,
+    onRefreshServerStatus: suspend () -> Result<InspectionReport>,
+    onBuildWhatsAppText: (String) -> String,
+    onSaveHandoverStatement: (TurkeyHandoverDetails) -> Unit,
     onApproveOrDispute: (partyName: String, email: String, decision: String, note: String?) -> Unit,
     onCreateNewVersion: () -> Unit,
     onClose: () -> Unit
@@ -173,7 +187,12 @@ fun ApprovalAndVersionScreen(
     var email by remember { mutableStateOf("") }
     var disputeNote by remember { mutableStateOf("") }
     var shareStatus by remember { mutableStateOf<String?>(null) }
+    var lastShareUrl by remember { mutableStateOf<String?>(null) }
     var syncing by remember { mutableStateOf(false) }
+
+    var keysReturnedAt by remember(report.id) { mutableStateOf(report.turkeyDetails.handover.keysReturnedAt) }
+    var receivedBy by remember(report.id) { mutableStateOf(report.turkeyDetails.handover.receivedBy) }
+    var tbk335Statement by remember(report.id) { mutableStateOf(report.turkeyDetails.handover.tbk335Statement) }
 
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Column(
@@ -205,12 +224,13 @@ fun ApprovalAndVersionScreen(
                         val result = onCreateCloudShareLink(email.ifBlank { null })
                         syncing = false
                         result.onSuccess { url ->
+                            lastShareUrl = url
                             shareStatus = "Bağlantı hazır: $url"
                             val send = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, "KiraKanıt tutanağı (${report.propertyLabel}): $url")
+                                putExtra(Intent.EXTRA_TEXT, onBuildWhatsAppText(url))
                             }
-                            context.startActivity(Intent.createChooser(send, "Karşı tarafa gönder"))
+                            context.startActivity(Intent.createChooser(send, "WhatsApp / Karşı tarafa gönder"))
                         }.onFailure { err ->
                             shareStatus = err.message ?: "Bağlantı oluşturulamadı."
                         }
@@ -218,11 +238,66 @@ fun ApprovalAndVersionScreen(
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(if (syncing) "Buluta yükleniyor..." else "Güvenli onay bağlantısı oluştur ve paylaş")
+                Text(if (syncing) "Sunucuya yükleniyor..." else "Onay bağlantısı oluştur ve WhatsApp ile paylaş")
             }
+
+            if (lastShareUrl != null) {
+                OutlinedButton(
+                    onClick = {
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, onBuildWhatsAppText(lastShareUrl!!))
+                        }
+                        context.startActivity(Intent.createChooser(send, "WhatsApp / Mesaj ile paylaş"))
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("WhatsApp özetini tekrar paylaş") }
+            }
+
+            OutlinedButton(
+                enabled = !syncing,
+                onClick = {
+                    scope.launch {
+                        syncing = true
+                        val res = onRefreshServerStatus()
+                        syncing = false
+                        res.onSuccess { updated ->
+                            shareStatus = "Sunucu durumu yenilendi: ${updated.status.labelTr} (${updated.approvals.size} onay)."
+                        }.onFailure { err ->
+                            shareStatus = err.message ?: "Durum yenilenemedi."
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Sunucudan onay durumunu yenile") }
 
             if (shareStatus != null) {
                 Text(shareStatus!!, style = MaterialTheme.typography.bodySmall, color = ext.pendingText)
+            }
+
+            if (report.kind == ReportKind.MOVE_OUT && report.status != ReportStatus.LOCKED) {
+                Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(18.dp)) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Anahtar Teslim ve TBK md. 335 Şerhi", style = MaterialTheme.typography.titleMedium)
+                        OutlinedTextField(value = keysReturnedAt, onValueChange = { keysReturnedAt = it }, label = { Text("Anahtar teslim tarih / saati") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = receivedBy, onValueChange = { receivedBy = it }, label = { Text("Teslim alan (Ev sahibi / yetkili)") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = tbk335Statement, onValueChange = { tbk335Statement = it }, label = { Text("TBK md. 335 yazılı bildirim şerhi") }, modifier = Modifier.fillMaxWidth())
+                        Button(
+                            onClick = {
+                                val text = tbk335Statement.ifBlank {
+                                    "Taşınmaz bu tarih itibarıyla tahliye edilip anahtarlar teslim alınmıştır; TBK md. 335 uyarınca bildirilen eksikler yukarıdaki hasar listesiyle sınırlıdır."
+                                }
+                                onSaveHandoverStatement(
+                                    report.turkeyDetails.copy(
+                                        handover = MoveOutHandover(keysReturnedAt.trim(), receivedBy.trim(), text)
+                                    )
+                                )
+                                shareStatus = "Anahtar teslim ve TBK md. 335 şerhi kaydedildi."
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Tahliye şerhini kaydet") }
+                    }
+                }
             }
 
             if (report.status == ReportStatus.LOCKED) {

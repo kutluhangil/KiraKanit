@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomOtp6, sendOtpEmail, sha256Hex } from "@/lib/crypto";
 import { getDb } from "@/lib/db";
+import { checkRateLimit, clientIpKey } from "@/lib/rateLimit";
 
 export async function POST(req: NextRequest) {
+  const rl = checkRateLimit(`web-otp:${clientIpKey(req)}`, 6, 10 * 60 * 1000);
+  if (!rl.allowed) return rl.response;
+
   try {
     const { token, email } = (await req.json()) as { token?: string; email?: string };
     const normalizedEmail = String(email ?? "").trim().toLowerCase();
@@ -35,7 +39,7 @@ export async function POST(req: NextRequest) {
 
     db.prepare(
       `UPDATE report_invites
-       SET otp_hash = ?, otp_expires_at = ?, recipient_email = ?
+       SET otp_hash = ?, otp_expires_at = ?, otp_attempts = 0, recipient_email = ?
        WHERE id = ?`
     ).run(otpHash, otpExpiresAt, normalizedEmail, invite.id);
 

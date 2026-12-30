@@ -19,6 +19,7 @@ interface SyncPayload {
     manifest_sha256: string;
     key_count?: number;
     fixtures?: string[];
+    tr_details?: Record<string, unknown>;
   };
   parties?: Array<{ id: string; name: string; role: string; contact_hint?: string }>;
   rooms?: Array<{
@@ -45,7 +46,7 @@ interface SyncPayload {
       existed_at_move_in?: boolean;
     }>;
   }>;
-  meters?: Array<{ id: string; kind: string; value?: string; media_id?: string | null }>;
+  meters?: Array<{ id: string; kind: string; value?: string; subscriber_no?: string; media_id?: string | null }>;
 }
 
 export async function POST(req: NextRequest) {
@@ -102,8 +103,8 @@ export async function POST(req: NextRequest) {
       );
 
       db.prepare(
-        `INSERT INTO reports (id, property_id, kind, based_on, version, status, manifest_sha256, key_count, fixtures_json, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO reports (id, property_id, kind, based_on, version, status, manifest_sha256, key_count, fixtures_json, tr_details_json, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            kind = excluded.kind,
            based_on = excluded.based_on,
@@ -111,7 +112,8 @@ export async function POST(req: NextRequest) {
            status = excluded.status,
            manifest_sha256 = excluded.manifest_sha256,
            key_count = excluded.key_count,
-           fixtures_json = excluded.fixtures_json`
+           fixtures_json = excluded.fixtures_json,
+           tr_details_json = excluded.tr_details_json`
       ).run(
         body.report.id,
         body.property.id,
@@ -122,6 +124,7 @@ export async function POST(req: NextRequest) {
         body.report.manifest_sha256,
         body.report.key_count ?? 0,
         JSON.stringify(body.report.fixtures ?? []),
+        JSON.stringify(body.report.tr_details ?? {}),
         nowIso
       );
 
@@ -188,12 +191,12 @@ export async function POST(req: NextRequest) {
       }
 
       const upsertMeter = db.prepare(
-        `INSERT INTO meters (id, report_id, kind, value, media_id)
-         VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET value = excluded.value, media_id = excluded.media_id`
+        `INSERT INTO meters (id, report_id, kind, value, subscriber_no, media_id)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET value = excluded.value, subscriber_no = excluded.subscriber_no, media_id = excluded.media_id`
       );
       for (const m of body.meters ?? []) {
-        upsertMeter.run(m.id, body.report.id, m.kind, m.value ?? "", m.media_id ?? null);
+        upsertMeter.run(m.id, body.report.id, m.kind, m.value ?? "", m.subscriber_no ?? "", m.media_id ?? null);
       }
 
       db.exec("COMMIT");

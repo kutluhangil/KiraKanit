@@ -4,6 +4,14 @@ import { ApprovalClient } from "./ApprovalClient";
 
 export const dynamic = "force-dynamic";
 
+interface DamageOverlay {
+  centerX: number;
+  centerY: number;
+  radius: number;
+  note: string;
+  existedAtMoveIn: boolean;
+}
+
 interface RemoteApproval {
   decision: "approved" | "disputed";
   note: string | null;
@@ -13,6 +21,40 @@ interface RemoteApproval {
   decided_at: string;
 }
 
+interface TrDetails {
+  apartmentType?: string;
+  furnished?: boolean;
+  paintCondition?: string;
+  paintNote?: string;
+  keys?: {
+    doorKeys?: number;
+    lockChanged?: boolean;
+    buildingTags?: number;
+    garageRemotes?: number;
+    mailboxKeys?: number;
+    siteCards?: number;
+  };
+  deposit?: {
+    amount?: string;
+    currency?: string;
+    paymentMethod?: string;
+    refundNote?: string;
+  };
+  duesCleared?: boolean;
+  duesNote?: string;
+  systems?: {
+    combiStatus?: string;
+    dampnessStatus?: string;
+    windowsStatus?: string;
+    plumbingStatus?: string;
+  };
+  handover?: {
+    keysReturnedAt?: string;
+    receivedBy?: string;
+    tbk335Statement?: string;
+  };
+}
+
 interface ViewModel {
   propertyLabel: string;
   address: string;
@@ -20,13 +62,20 @@ interface ViewModel {
   date: string;
   manifestSha256: string;
   status: "draft" | "sent" | "approved" | "disputed" | "locked";
+  trDetails: TrDetails;
   rooms: Array<{
     name: string;
     photos: number;
-    media: Array<{ id: string; stepKey: string; sha256: string; signedUrl: string | null }>;
+    media: Array<{
+      id: string;
+      stepKey: string;
+      sha256: string;
+      signedUrl: string | null;
+      damages: DamageOverlay[];
+    }>;
     notes: Array<{ text: string; existedAtMoveIn: boolean }>;
   }>;
-  meters: Array<{ kind: string; value: string }>;
+  meters: Array<{ kind: string; value: string; subscriberNo?: string }>;
   approvals: RemoteApproval[];
 }
 
@@ -44,6 +93,20 @@ function demoViewModel(): ViewModel {
     date: "3 Mart 2026",
     manifestSha256: "e8a4f2c90b7d14a51f7c8a2e4390d11c8b6f3d0a9e2b4c7f1a8d5e0c3b6a9f12",
     status: "sent",
+    trDetails: {
+      apartmentType: "2+1",
+      furnished: false,
+      paintCondition: "Yeni boyalı",
+      keys: { doorKeys: 3, buildingTags: 2, garageRemotes: 1, mailboxKeys: 1 },
+      deposit: { amount: "40.000", currency: "TL", paymentMethod: "IBAN / Havale" },
+      duesCleared: true,
+      systems: {
+        combiStatus: "Çalışıyor",
+        dampnessStatus: "Rutubet yok",
+        windowsStatus: "Sağlam",
+        plumbingStatus: "Kaçak yok",
+      },
+    },
     rooms: [
       {
         name: "Salon",
@@ -64,9 +127,9 @@ function demoViewModel(): ViewModel {
       { name: "Yatak 2", photos: 5, media: [], notes: [] },
     ],
     meters: [
-      { kind: "Elektrik", value: "14.820 kWh" },
-      { kind: "Su", value: "218 m³" },
-      { kind: "Doğalgaz", value: "1.402 m³" },
+      { kind: "Elektrik", value: "14.820 kWh", subscriberNo: "CK-4019283" },
+      { kind: "Su", value: "218 m³", subscriberNo: "ISKI-881204" },
+      { kind: "Doğalgaz", value: "1.402 m³", subscriberNo: "IGDAS-552019" },
     ],
     approvals: [],
   };
@@ -86,7 +149,7 @@ function loadLiveReport(token: string): { data?: ViewModel; error?: string } {
 
     const report = db
       .prepare(
-        `SELECT r.id, r.kind, r.version, r.status, r.manifest_sha256, r.created_at,
+        `SELECT r.id, r.kind, r.version, r.status, r.manifest_sha256, r.tr_details_json, r.created_at,
                 p.label, p.address_text, p.city, p.floor_unit
          FROM reports r
          JOIN properties p ON p.id = r.property_id
@@ -99,6 +162,7 @@ function loadLiveReport(token: string): { data?: ViewModel; error?: string } {
           version: number;
           status: ViewModel["status"];
           manifest_sha256: string | null;
+          tr_details_json: string | null;
           created_at: string;
           label: string;
           address_text: string | null;
@@ -111,6 +175,13 @@ function loadLiveReport(token: string): { data?: ViewModel; error?: string } {
       return { error: "Tutanak kaydı bulunamadı." };
     }
 
+    let trDetails: TrDetails = {};
+    try {
+      trDetails = JSON.parse(report.tr_details_json || "{}") as TrDetails;
+    } catch {
+      trDetails = {};
+    }
+
     const rooms = db
       .prepare("SELECT id, name, sort FROM rooms WHERE report_id = ? ORDER BY sort ASC")
       .all(report.id) as Array<{ id: string; name: string; sort: number }>;
@@ -119,41 +190,60 @@ function loadLiveReport(token: string): { data?: ViewModel; error?: string } {
       "SELECT id, step_key, sha256 FROM media WHERE room_id = ? ORDER BY captured_at_device ASC"
     );
     const damageStmt = db.prepare(
-      "SELECT note, severity, existed_at_move_in FROM damages WHERE media_id = ?"
+      "SELECT shape_json, note, severity, existed_at_move_in FROM damages WHERE media_id = ?"
     );
 
     const mappedRooms = rooms.map((rm) => {
       const mediaRows = mediaStmt.all(rm.id) as Array<{ id: string; step_key: string; sha256: string }>;
       const notes: Array<{ text: string; existedAtMoveIn: boolean }> = [];
-      for (const m of mediaRows) {
+      const mappedMedia = mediaRows.map((m) => {
         const dmgRows = damageStmt.all(m.id) as Array<{
+          shape_json: string;
           note: string | null;
           severity: string;
           existed_at_move_in: number;
         }>;
+        const overlays: DamageOverlay[] = [];
         for (const d of dmgRows) {
-          notes.push({
-            text: d.note && d.note.trim().length > 0 ? d.note : d.severity,
-            existedAtMoveIn: Boolean(d.existed_at_move_in),
-          });
+          const text = d.note && d.note.trim().length > 0 ? d.note : d.severity;
+          notes.push({ text, existedAtMoveIn: Boolean(d.existed_at_move_in) });
+          try {
+            const shape = JSON.parse(d.shape_json) as {
+              centerX?: number;
+              centerY?: number;
+              radius?: number;
+            };
+            overlays.push({
+              centerX: Number(shape.centerX ?? 0.5),
+              centerY: Number(shape.centerY ?? 0.5),
+              radius: Number(shape.radius ?? 0.14),
+              note: text,
+              existedAtMoveIn: Boolean(d.existed_at_move_in),
+            });
+          } catch {
+            // ignore malformed shape
+          }
         }
-      }
-      return {
-        name: rm.name,
-        photos: mediaRows.length,
-        media: mediaRows.map((m) => ({
+        return {
           id: m.id,
           stepKey: m.step_key,
           sha256: m.sha256,
           signedUrl: signMediaUrl(m.id, 900),
-        })),
+          damages: overlays,
+        };
+      });
+
+      return {
+        name: rm.name,
+        photos: mediaRows.length,
+        media: mappedMedia,
         notes,
       };
     });
 
     const meterRows = db
-      .prepare("SELECT kind, value FROM meters WHERE report_id = ?")
-      .all(report.id) as Array<{ kind: string; value: string | null }>;
+      .prepare("SELECT kind, value, subscriber_no FROM meters WHERE report_id = ?")
+      .all(report.id) as Array<{ kind: string; value: string | null; subscriber_no: string | null }>;
 
     const approvalRows = db
       .prepare(
@@ -171,14 +261,16 @@ function loadLiveReport(token: string): { data?: ViewModel; error?: string } {
         date: new Date(report.created_at).toLocaleDateString("tr-TR"),
         manifestSha256: report.manifest_sha256 ?? "",
         status: report.status,
+        trDetails,
         rooms: mappedRooms,
         meters: meterRows
-          .filter((m) => Boolean(m.value && m.value.trim().length > 0))
+          .filter((m) => Boolean((m.value && m.value.trim().length > 0) || (m.subscriber_no && m.subscriber_no.trim().length > 0)))
           .map((m) => {
             const meta = METER_META[m.kind] ?? { label: m.kind, unit: "" };
             return {
               kind: meta.label,
-              value: meta.unit ? `${m.value} ${meta.unit}` : String(m.value),
+              value: m.value && m.value.trim().length > 0 ? (meta.unit ? `${m.value} ${meta.unit}` : m.value) : "Girilmedi",
+              subscriberNo: m.subscriber_no?.trim() || undefined,
             };
           }),
         approvals: approvalRows,
@@ -212,6 +304,9 @@ export default async function ApprovalPage({
     );
   }
 
+  const tr = report.trDetails;
+  const hasTrSummary = Boolean(tr.paintCondition || tr.keys || tr.deposit?.amount || tr.systems || tr.handover?.tbk335Statement);
+
   return (
     <main className="container">
       <p style={{ fontSize: 12.5, fontWeight: 600, color: "var(--muted)", letterSpacing: "0.04em" }}>
@@ -221,6 +316,56 @@ export default async function ApprovalPage({
       <p style={{ color: "var(--muted)", marginTop: 0 }}>
         {report.kindLabel} · {report.date} · {report.address}
       </p>
+
+      {hasTrSummary && (
+        <section className="card">
+          <h2 style={{ fontSize: 20 }}>Teslim, Boya, Anahtar ve Depozito Özeti</h2>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10 }}>
+            {tr.paintCondition && (
+              <div style={{ background: "var(--bg)", borderRadius: 12, padding: 12 }}>
+                <div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 600 }}>Boya / Daire Tipi</div>
+                <div style={{ fontSize: 14.5, fontWeight: 700 }}>
+                  {tr.paintCondition}
+                  {tr.apartmentType ? ` · ${tr.apartmentType}` : ""}
+                  {tr.furnished !== undefined ? (tr.furnished ? " · Eşyalı" : " · Boş") : ""}
+                </div>
+              </div>
+            )}
+            {tr.keys && (
+              <div style={{ background: "var(--bg)", borderRadius: 12, padding: 12 }}>
+                <div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 600 }}>Anahtar / Kart / Kumanda</div>
+                <div style={{ fontSize: 14, fontWeight: 600 }}>
+                  Kapı: {tr.keys.doorKeys ?? 0} · Tag: {tr.keys.buildingTags ?? 0} · Kumanda:{" "}
+                  {tr.keys.garageRemotes ?? 0} · Posta: {tr.keys.mailboxKeys ?? 0}
+                </div>
+              </div>
+            )}
+            {tr.deposit?.amount && (
+              <div style={{ background: "var(--bg)", borderRadius: 12, padding: 12 }}>
+                <div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 600 }}>Depozito (Güvence Bedeli)</div>
+                <div style={{ fontSize: 14.5, fontWeight: 700 }}>
+                  {tr.deposit.amount} {tr.deposit.currency ?? "TL"} · {tr.deposit.paymentMethod ?? ""}
+                </div>
+              </div>
+            )}
+            {tr.systems && (
+              <div style={{ background: "var(--bg)", borderRadius: 12, padding: 12 }}>
+                <div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 600 }}>Kombi / Rutubet / Tesisat</div>
+                <div style={{ fontSize: 13.5, fontWeight: 600 }}>
+                  {[tr.systems.combiStatus, tr.systems.dampnessStatus, tr.systems.windowsStatus, tr.systems.plumbingStatus]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </div>
+              </div>
+            )}
+          </div>
+          {tr.handover?.tbk335Statement && (
+            <p style={{ marginTop: 12, marginBottom: 0, fontSize: 13.5, color: "var(--primary)", fontWeight: 600 }}>
+              Anahtar Teslim &amp; TBK md. 335 Şerhi: {tr.handover.tbk335Statement}
+            </p>
+          )}
+        </section>
+      )}
 
       <section className="card">
         <h2 style={{ fontSize: 20 }}>Odalar ve hasar notları</h2>
@@ -241,35 +386,61 @@ export default async function ApprovalPage({
               <div
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))",
-                  gap: 10,
+                  gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))",
+                  gap: 12,
                   marginTop: 10,
                 }}
               >
                 {room.media.map((m) => (
                   <figure key={m.id} style={{ margin: 0 }}>
-                    {m.signedUrl ? (
-                      <img
-                        src={m.signedUrl}
-                        alt={`${room.name} - ${m.stepKey}`}
-                        style={{
-                          width: "100%",
-                          aspectRatio: "4 / 3",
-                          objectFit: "cover",
-                          borderRadius: 12,
-                          background: "var(--surface-subtle)",
-                        }}
-                      />
-                    ) : (
-                      <div
-                        style={{
-                          width: "100%",
-                          aspectRatio: "4 / 3",
-                          borderRadius: 12,
-                          background: "var(--surface-subtle)",
-                        }}
-                      />
-                    )}
+                    <div
+                      style={{
+                        position: "relative",
+                        width: "100%",
+                        aspectRatio: "4 / 3",
+                        borderRadius: 12,
+                        overflow: "hidden",
+                        background: "var(--surface-subtle)",
+                      }}
+                    >
+                      {m.signedUrl && (
+                        <img
+                          src={m.signedUrl}
+                          alt={`${room.name} - ${m.stepKey}`}
+                          style={{
+                            width: "100%",
+                            height: "100%",
+                            objectFit: "cover",
+                            display: "block",
+                          }}
+                        />
+                      )}
+                      {m.damages.length > 0 && (
+                        <svg
+                          viewBox="0 0 100 75"
+                          preserveAspectRatio="none"
+                          style={{
+                            position: "absolute",
+                            inset: 0,
+                            width: "100%",
+                            height: "100%",
+                            pointerEvents: "none",
+                          }}
+                        >
+                          {m.damages.map((d, dIdx) => (
+                            <circle
+                              key={dIdx}
+                              cx={d.centerX * 100}
+                              cy={d.centerY * 75}
+                              r={d.radius * 75}
+                              fill="rgba(196, 106, 0, 0.20)"
+                              stroke="#c46a00"
+                              strokeWidth="2.2"
+                            />
+                          ))}
+                        </svg>
+                      )}
+                    </div>
                     <figcaption className="mono" style={{ color: "var(--muted)", fontSize: 11, marginTop: 4 }}>
                       {m.stepKey} · #{m.sha256.slice(0, 10)}
                     </figcaption>
@@ -292,8 +463,8 @@ export default async function ApprovalPage({
 
       {report.meters.length > 0 && (
         <section className="card">
-          <h2 style={{ fontSize: 20 }}>Sayaç endeksleri</h2>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12 }}>
+          <h2 style={{ fontSize: 20 }}>Sayaç endeksleri ve tesisat numaraları</h2>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12 }}>
             {report.meters.map((m) => (
               <div
                 key={m.kind}
@@ -305,6 +476,11 @@ export default async function ApprovalPage({
               >
                 <div style={{ fontSize: 12.5, color: "var(--muted)", fontWeight: 600 }}>{m.kind}</div>
                 <div style={{ fontSize: 17, fontWeight: 700 }}>{m.value}</div>
+                {m.subscriberNo && (
+                  <div className="mono" style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 2 }}>
+                    Tesisat: {m.subscriberNo}
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -330,8 +506,14 @@ export default async function ApprovalPage({
           manifest_sha256: {report.manifestSha256}
         </p>
         <p style={{ fontSize: 13, color: "var(--muted)", marginBottom: 0 }}>
-          Her fotoğrafın SHA-256 parmak izi ve sunucu alış zaman kaydı bu özete bağlıdır; sonradan
-          tek bir piksel değişse doğrulama tutmaz.
+          Her fotoğrafın SHA-256 parmak izi ve sunucu alış zaman kaydı bu özete bağlıdır. Bağımsız
+          doğrulama:{" "}
+          <a
+            href={`/dogrula/${isDemo ? "demo" : report.manifestSha256}`}
+            style={{ color: "var(--primary)", fontWeight: 600 }}
+          >
+            kirakanit.kutluhangil.dev/dogrula
+          </a>
         </p>
       </section>
 

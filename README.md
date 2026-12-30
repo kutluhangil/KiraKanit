@@ -45,15 +45,16 @@ In Türkiye, security deposit disputes usually come down to what the apartment l
 
 | | |
 |---|---|
-| **Guided 6-step room capture** | Default 9 areas (`Salon`, `Mutfak`, `Banyo`, `Yatak 1`, `Yatak 2`, `Balkon`, `Antre`, `WC`, `Sayaçlar`) plus custom rooms; real camera, ≤ 60 s video cap, and gallery picker on both platforms. |
-| **Normalized damage markup** | Drag a circle directly on a photo with five severity levels (`Çizik`, `Kırık`, `Leke`, `Eksik`, `Çalışmıyor`) stored as `[0, 1]` coordinates so marks stay aligned across phone and foldable displays. |
-| **Meter readings + OCR** | Electric (`kWh`), water (`m³`), and gas (`m³`) readings with on-device Vision OCR extraction on iOS and shared numeric parsing on Android, always confirmed by the user. |
+| **Guided 6-step room capture + Ghost overlay** | Smart room templates by apartment type (`1+0`, `1+1`, `2+1`, `3+1`, `Dubleks`) and furnished/unfurnished checklists; live camera viewfinder (`AVCaptureSession` / `CameraX`) with framing guide, ≤ 60 s video cap, gallery picker, and a 30% transparent move-in ghost overlay during move-out capture. |
+| **Normalized damage markup & room gallery** | Drag a circle directly on a photo with five severity levels (`Çizik`, `Kırık`, `Leke`, `Eksik`, `Çalışmıyor`) stored as `[0, 1]` coordinates; circles render directly over photos in the room gallery, comparison view, web approval view (SVG), and exported PDFs. |
+| **Turkey handover & TBK 334/335 fields** | Paint condition, itemized key/tag/remote/site-card inventory, deposit record (TL/USD/EUR/Gram Gold), dues-clearance declaration, combi/dampness/window/plumbing quick checks, meter subscriber numbers, and move-out TBK md. 335 key-handover statement. |
+| **Meter readings + OCR** | Electric (`kWh`), water (`m³`), and gas (`m³`) readings plus utility subscriber numbers (`İSKİ`, `İGDAŞ`, `CK` etc.) with on-device Vision OCR (iOS) and ML Kit OCR (Android). |
 | **On-device SHA-256 & manifest** | Original files are hashed before upload without recompression; all media entries sort deterministically into a single `manifest_sha256` bound to the approval record. |
 | **Clock drift detection** | Compares `captured_at_device` with `received_at_server` and flags gaps over 5 minutes (`300 s`) directly in the PDF integrity appendix. |
 | **No-app counterparty web approval** | `apps/web` (`/onay/[token]`) serves 15-minute HMAC-signed private media URLs directly from the self-hosted server, verifies email with a 6-digit single-use OTP, records only the first two IP octets, and locks the report. |
 | **Immutable locking & versioning** | SQLite trigger (`trg_prevent_locked_report_mutation`) and local stores block edits once approved; modifications spawn `v+1` while retaining prior locked versions. |
 | **Move-out comparison** | Clones the move-in room template, carries existing damages forward with a `Girişte vardı` badge, and pairs photos by `step_key` using a haptic drag slider on phones or crease-cleared side-by-side panes on foldables. |
-| **Turkish PDF export** | Generates `KiraKanit_<il>_<tarih>_<giris\|cikis>_v<n>.pdf` with embedded `Source Serif 4` / `Inter` fonts, cover, rooms, damages, meters, fixtures, SHA-256 appendix, optional wet-signature lines (HMK md. 205/1), and legal disclaimer (150-photo benchmark: **3.89 MB**). |
+| **Turkish PDF export + QR verification** | Generates `KiraKanit_<il>_<tarih>_<giris\|cikis>_v<n>.pdf` with embedded `Source Serif 4` / `Inter` fonts, cover verification QR (`/dogrula/<manifest_sha256>`), Turkey handover summary, photos with drawn damage circles, SHA-256 appendix, optional wet-signature lines (HMK md. 205/1), and legal disclaimer (150-photo benchmark: **3.89 MB**). |
 | **Resumable background uploads** | Persistent upload queues on iOS (`ServerMediaTransport`) and Android (`WorkManager` `CoroutineWorker` with Wi-Fi-only option) resume cleanly after disconnects with server-side SHA-256 verification. |
 | **Foldable & tabletop postures** | iOS `NavigationSplitView` on `.regular` width (`iPhone Duo` inner display); Android `WindowInfoTracker` `FoldingFeature` tabletop capture posture and 28 dp center crease clearance. |
 | **Local-first & KVKK-compliant (Türkiye-hosted)** | Data stays on-device until the user shares or backs up; self-hosted Türkiye backend (`macmini-server`, SQLite WAL + private media directory) avoids cross-border storage transfers (KVKK md. 9); in-app account/data deletion and `/gizlilik` policy included. Zero tracking, zero ads. |
@@ -94,7 +95,7 @@ flowchart LR
 |---|---|---|
 | **iOS App** | `apps/ios/Features/` | `RootView` (TabView / `NavigationSplitView`), `ReportOverviewView`, `PropertyFormView`, `GuidedCaptureView`, `DamageAnnotationView`, `DamagesAndMetersView`, `ComparisonPaneView`, `ApprovalAndVersionSheet`, `PdfPreviewSheet`, `PaywallSheet` |
 | **Android App** | `apps/android/app/` | `MainActivity` (adaptive rail / bottom bar + `FoldingFeature`), `PropertyFormScreen`, `GuidedCaptureScreen`, `DamageAnnotationScreen`, `DamagesAndMetersScreen`, `ApprovalAndVersionScreen`, `AndroidPdfReportExporter` (`FileProvider`) |
-| **Web & Self-Hosted API** | `apps/web/src/app/` | `/`, `/health`, `/gizlilik`, `/onay/[token]`, `/api/otp`, `/api/approve`, `/api/v1/{auth,media,reports}/*` backed by Node 24 SQLite WAL + 15-min HMAC-signed private media |
+| **Web & Self-Hosted API** | `apps/web/src/app/` | `/`, `/health`, `/gizlilik`, `/dogrula/[manifest]`, `/onay/[token]`, `/api/otp`, `/api/approve`, `/api/v1/{auth,media,reports}/*` (with rate-limiting, 5-try OTP lock, and `/api/v1/reports/[id]/status` sync) backed by Node 24 SQLite WAL + 15-min HMAC-signed private media |
 
 <img src="docs/media/divider.svg" width="100%" alt="">
 

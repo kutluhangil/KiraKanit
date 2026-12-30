@@ -35,6 +35,7 @@
 		CEF3252A1E24D4A940EC4DAF /* KiraKanitUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56BDD220BF7782B170715560 /* KiraKanitUITests.swift */; };
 		D2F590F134BB9F7AD42BD2A6 /* CameraCaptureBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D6E148C90C84004FA28C9DD /* CameraCaptureBridge.swift */; };
 		DE8F704A7045FBD97EC20F09 /* ReportOverviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7DE8E8D662F6DD8E14BE3B4 /* ReportOverviewView.swift */; };
+		F49E174177B23E25F30FCE2F /* RoomDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FDC6151E140793997012292 /* RoomDetailView.swift */; };
 		FC61263357FC16C08C5F4806 /* KiraKanitApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9FB89B2B5DAF80E864EA229 /* KiraKanitApp.swift */; };
 		FFF2B80A4DA0F7D169685F87 /* CloudClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32D70F62BB9D911AF3CF23C7 /* CloudClient.swift */; };
 /* End PBXBuildFile section */
@@ -64,6 +65,7 @@
 		1836C8AD616F164463BD7268 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		1C89E47FEA32AAB220C36AF4 /* ApprovalAndPaywallViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApprovalAndPaywallViews.swift; sourceTree = "<group>"; };
 		1E6207E8C5108C855F951FA3 /* KiraKanitUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = KiraKanitUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		1FDC6151E140793997012292 /* RoomDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomDetailView.swift; sourceTree = "<group>"; };
 		2CFE2B4CAA8373BBC95B706E /* source_serif_4_600.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = source_serif_4_600.ttf; sourceTree = "<group>"; };
 		32D70F62BB9D911AF3CF23C7 /* CloudClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudClient.swift; sourceTree = "<group>"; };
 		3475AC15F5758382B8A790DD /* MeterOcrExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeterOcrExtractor.swift; sourceTree = "<group>"; };
@@ -198,6 +200,7 @@
 				5835CE01D402606E3C5E5137 /* PdfExportSheet.swift */,
 				60CD82B455EDC6D817087136 /* PropertyFormView.swift */,
 				B7DE8E8D662F6DD8E14BE3B4 /* ReportOverviewView.swift */,
+				1FDC6151E140793997012292 /* RoomDetailView.swift */,
 				1836C8AD616F164463BD7268 /* RootView.swift */,
 				47381E5A73223BFC5C3CD7EE /* SecondaryViews.swift */,
 			);
@@ -371,6 +374,7 @@
 				9059006A4B9DCB5759C0A3B3 /* PropertyFormView.swift in Sources */,
 				AFCFEE8B9C8D98BDCA9C90AA /* PurchaseManager.swift in Sources */,
 				DE8F704A7045FBD97EC20F09 /* ReportOverviewView.swift in Sources */,
+				F49E174177B23E25F30FCE2F /* RoomDetailView.swift in Sources */,
 				B0F711A6617AD9F7C5821633 /* RootView.swift in Sources */,
 				2BE7873A549F182ADA857DEC /* SecondaryViews.swift in Sources */,
 				6D159FF44C4E9D1B9C248DB3 /* Tokens.swift in Sources */,

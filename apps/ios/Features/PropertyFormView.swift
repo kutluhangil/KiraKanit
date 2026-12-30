@@ -4,20 +4,51 @@ import SwiftUI
 public struct PropertyFormView: View {
     @Bindable var store: KiraKanitStore
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var scheme
 
     @State private var propertyLabel = ""
     @State private var addressText = ""
     @State private var city = "İstanbul"
     @State private var floorUnit = ""
-    @State private var keyCount = 2
+
+    // Turkey specifics
+    @State private var apartmentType: ApartmentType = .twoPlusOne
+    @State private var furnished = false
+    @State private var paintCondition: PaintCondition = .cleanMinorWear
+    @State private var paintNote = ""
+
+    // Key & access inventory
+    @State private var doorKeys = 2
+    @State private var lockChanged = false
+    @State private var buildingTags = 2
+    @State private var garageRemotes = 0
+    @State private var mailboxKeys = 1
+    @State private var siteCards = 0
+
+    // Deposit & dues
+    @State private var depositAmount = ""
+    @State private var depositCurrency = "TL"
+    @State private var depositMethod = "IBAN / Havale"
+    @State private var duesCleared = true
+    @State private var duesNote = ""
+
+    // System quick checks
+    @State private var combiStatus = "Çalışıyor"
+    @State private var dampnessStatus = "Rutubet / küf yok"
+    @State private var windowsStatus = "Pimapen ve kilitler sağlam"
+    @State private var plumbingStatus = "Musluk / sifon kaçağı yok"
+
+    // Parties & fixtures
     @State private var tenantName = ""
     @State private var tenantContact = ""
     @State private var landlordName = ""
     @State private var landlordContact = ""
     @State private var agentName = ""
     @State private var fixtureInput = ""
-    @State private var fixtures: [String] = ["Kombi", "Ankastre set", "Perdeler"]
+    @State private var fixtures: [String] = InspectionReport.defaultFixtures(furnished: false)
+
+    private let currencies = ["TL", "USD", "EUR", "Gram Altın"]
+    private let paymentMethods = ["IBAN / Havale", "Vadeli Hesap (TBK 342)", "Elden"]
+    private let quickStatuses = ["Çalışıyor", "Sorunlu / Bakım Gerekli", "Yok"]
 
     public init(store: KiraKanitStore) {
         self.store = store
@@ -30,13 +61,73 @@ public struct PropertyFormView: View {
     public var body: some View {
         NavigationStack {
             Form {
-                Section("Mülk Bilgileri") {
+                Section("Mülk ve Daire Tipi") {
                     TextField("Mülk adı (ör. Kadıköy daire)", text: $propertyLabel)
+                    Picker("Daire tipi", selection: $apartmentType) {
+                        ForEach(ApartmentType.allCases, id: \.self) { type in
+                            Text(type.labelTR).tag(type)
+                        }
+                    }
+                    Toggle("Eşyalı daire", isOn: $furnished)
+                        .onChange(of: furnished) { _, isFurnished in
+                            fixtures = InspectionReport.defaultFixtures(furnished: isFurnished)
+                        }
                     TextField("İl (ör. İstanbul)", text: $city)
                     TextField("Açık adres", text: $addressText, axis: .vertical)
                         .lineLimit(2...4)
                     TextField("Kat / Daire (ör. Kat 3 · Daire 6)", text: $floorUnit)
-                    Stepper("Anahtar adedi: \(keyCount)", value: $keyCount, in: 0...20)
+                }
+
+                Section("Boya ve Badana Durumu (TBK md. 334)") {
+                    Picker("Boya durumu", selection: $paintCondition) {
+                        ForEach(PaintCondition.allCases, id: \.self) { cond in
+                            Text(cond.labelTR).tag(cond)
+                        }
+                    }
+                    TextField("Boya rengi / not (isteğe bağlı)", text: $paintNote)
+                }
+
+                Section("Anahtar, Kart ve Kumanda Envanteri") {
+                    Stepper("Çelik kapı anahtarı: \(doorKeys)", value: $doorKeys, in: 0...15)
+                    Toggle("Girişte kilit/göbek değiştirildi", isOn: $lockChanged)
+                    Stepper("Bina giriş tag / kart: \(buildingTags)", value: $buildingTags, in: 0...10)
+                    Stepper("Otopark / garaj kumandası: \(garageRemotes)", value: $garageRemotes, in: 0...10)
+                    Stepper("Posta kutusu / depo anahtarı: \(mailboxKeys)", value: $mailboxKeys, in: 0...10)
+                    Stepper("Site giriş kartı: \(siteCards)", value: $siteCards, in: 0...10)
+                }
+
+                Section("Depozito (Güvence Bedeli) ve Aidat") {
+                    HStack {
+                        TextField("Tutar (ör. 40.000)", text: $depositAmount)
+                            .keyboardType(.decimalPad)
+                        Picker("", selection: $depositCurrency) {
+                            ForEach(currencies, id: \.self) { cur in
+                                Text(cur).tag(cur)
+                            }
+                        }
+                        .labelsHidden()
+                    }
+                    Picker("Ödeme yöntemi", selection: $depositMethod) {
+                        ForEach(paymentMethods, id: \.self) { m in
+                            Text(m).tag(m)
+                        }
+                    }
+                    Text("Not: TBK md. 342 uyarınca konut kiralarında güvence bedeli en fazla 3 aylık kira tutarı olabilir.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Toggle("Geçmiş dönem aidat/fatura borcu yok", isOn: $duesCleared)
+                    if !duesCleared {
+                        TextField("Devredilen borç / açıklama", text: $duesNote)
+                    }
+                }
+
+                Section("Kombi, Rutubet ve Tesisat Hızlı Kontrol") {
+                    Picker("Kombi & petekler", selection: $combiStatus) {
+                        ForEach(quickStatuses, id: \.self) { s in Text(s).tag(s) }
+                    }
+                    TextField("Nem / rutubet / küf", text: $dampnessStatus)
+                    TextField("Pimapen kol / fitil", text: $windowsStatus)
+                    TextField("Duşakabin / tesisat", text: $plumbingStatus)
                 }
 
                 Section("Taraflar") {
@@ -89,14 +180,43 @@ public struct PropertyFormView: View {
                         if !agentName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             parties.append(PartyMember(name: agentName, role: .agent))
                         }
+                        let keys = KeyInventory(
+                            doorKeys: doorKeys,
+                            lockChanged: lockChanged,
+                            buildingTags: buildingTags,
+                            garageRemotes: garageRemotes,
+                            mailboxKeys: mailboxKeys,
+                            siteCards: siteCards
+                        )
+                        let trDetails = TurkeyHandoverDetails(
+                            apartmentType: apartmentType,
+                            furnished: furnished,
+                            paintCondition: paintCondition,
+                            paintNote: paintNote,
+                            keys: keys,
+                            deposit: DepositInfo(
+                                amount: depositAmount,
+                                currency: depositCurrency,
+                                paymentMethod: depositMethod
+                            ),
+                            duesCleared: duesCleared,
+                            duesNote: duesNote,
+                            systems: SystemChecklist(
+                                combiStatus: combiStatus,
+                                dampnessStatus: dampnessStatus,
+                                windowsStatus: windowsStatus,
+                                plumbingStatus: plumbingStatus
+                            )
+                        )
                         store.createPropertyReport(
                             label: propertyLabel,
                             addressText: addressText,
                             city: city,
                             floorUnit: floorUnit,
-                            keyCount: keyCount,
+                            keyCount: keys.totalCount,
                             parties: parties,
-                            fixtures: fixtures
+                            fixtures: fixtures,
+                            turkeyDetails: trDetails
                         )
                         dismiss()
                     }

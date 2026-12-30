@@ -310,6 +310,25 @@ public struct ShareLinkResponse: Decodable, Sendable {
     public let manifest_sha256: String
 }
 
+public struct RemoteReportStatusResponse: Decodable, Sendable {
+    public struct RemoteApprovalItem: Decodable, Sendable {
+        public let id: String
+        public let decision: String
+        public let note: String?
+        public let verified_email: String
+        public let ip_prefix: String
+        public let manifest_sha256: String
+        public let decided_at: String
+    }
+
+    public let report_id: String
+    public let status: String
+    public let locked_at: String?
+    public let manifest_sha256: String?
+    public let version: Int
+    public let approvals: [RemoteApprovalItem]
+}
+
 public enum CloudSyncService {
     @MainActor
     public static func syncAndCreateShareLink(
@@ -362,7 +381,8 @@ public enum CloudSyncService {
                 "status": latest.status.rawValue,
                 "manifest_sha256": manifest,
                 "key_count": latest.keyCount,
-                "fixtures": latest.fixtures
+                "fixtures": latest.fixtures,
+                "tr_details": latest.turkeyDetails.toDictionary()
             ],
             "parties": latest.parties.map { p -> [String: Any] in
                 [
@@ -413,7 +433,8 @@ public enum CloudSyncService {
                 [
                     "id": m.id,
                     "kind": m.kind.rawValue,
-                    "value": m.value
+                    "value": m.value,
+                    "subscriber_no": m.subscriberNo
                 ]
             }
         ]
@@ -441,6 +462,63 @@ public enum CloudSyncService {
             accessToken: session.accessToken
         )
         return try JSONDecoder().decode(ShareLinkResponse.self, from: shareRespData)
+    }
+
+    @MainActor
+    public static func refreshReportStatus(
+        reportId: String,
+        store: KiraKanitStore,
+        session: CloudSession
+    ) async throws -> RemoteReportStatusResponse {
+        let config = KiraKanitServerConfig.current()
+        let url = config.baseURL.appendingPathComponent("api/v1/reports/\(reportId)/status")
+        var req = URLRequest(url: url)
+        req.httpMethod = "GET"
+        req.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
+        let (data, response) = try await URLSession.shared.data(for: req)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let msg = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error
+                ?? String(data: data, encoding: .utf8) ?? ""
+            throw ServerClientError.httpFailure(statusCode: code, message: msg)
+        }
+        let decoded = try JSONDecoder().decode(RemoteReportStatusResponse.self, from: data)
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let isoSimple = ISO8601DateFormatter()
+        isoSimple.formatOptions = [.withInternetDateTime]
+
+        let mappedStatus = ReportStatus(rawValue: decoded.status) ?? .sent
+        let lockedDate = decoded.locked_at.flatMap { iso.date(from: $0) ?? isoSimple.date(from: $0) }
+        let mappedApprovals = decoded.approvals.map { item in
+            ApprovalRecord(
+                id: item.id,
+                partyName: item.verified_email,
+                decision: item.decision,
+                note: item.note,
+                verifiedEmail: item.verified_email,
+                ipPrefix: item.ip_prefix,
+                manifestSha256: item.manifest_sha256,
+                decidedAt: iso.date(from: item.decided_at) ?? isoSimple.date(from: item.decided_at) ?? Date()
+            )
+        }
+        store.applyRemoteStatus(
+            reportId: reportId,
+            status: mappedStatus,
+            lockedAt: lockedDate,
+            approvals: mappedApprovals
+        )
+        return decoded
+    }
+
+    public static func buildWhatsAppShareText(report: InspectionReport, shareURL: String) -> String {
+        let shortHash = String((report.manifestSha256 ?? report.computeCurrentManifest()).prefix(12))
+        return """
+        KiraKanıt · \(report.kind.labelTR) (v\(report.version))
+        Mülk: \(report.propertyLabel) (\(report.city))
+        Parmak izi: #\(shortHash)
+        Uygulama indirmeden inceleyip onaylamak için: \(shareURL)
+        """
     }
 
     @discardableResult

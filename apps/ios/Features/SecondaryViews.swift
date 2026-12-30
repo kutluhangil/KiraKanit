@@ -170,6 +170,8 @@ public struct ComparisonPaneView: View {
 
                 let moveInMedia = moveInRoom?.media.first(where: { $0.stepKey == selectedStepKey })
                 let moveOutMedia = moveOutRoom?.media.first(where: { $0.stepKey == selectedStepKey })
+                let moveInCircles = moveInMedia.map { m in (moveInRoom?.damages ?? []).filter { $0.mediaId == m.id }.map(\.circle) } ?? []
+                let moveOutCircles = moveOutMedia.map { m in (moveOutRoom?.damages ?? []).filter { $0.mediaId == m.id }.map(\.circle) } ?? []
 
                 if horizontalSizeClass == .regular {
                     // iPhone Duo / Fold unfolded: side-by-side with center crease clearance
@@ -177,12 +179,14 @@ public struct ComparisonPaneView: View {
                         photoSlot(
                             title: "Giriş fotoğrafı",
                             caption: moveInMedia != nil ? "Giriş · #\(String(moveInMedia!.sha256.prefix(10)))" : "Giriş · Yok",
-                            media: moveInMedia
+                            media: moveInMedia,
+                            circles: moveInCircles
                         )
                         photoSlot(
                             title: "Çıkış fotoğrafı",
                             caption: moveOutMedia != nil ? "Çıkış · #\(String(moveOutMedia!.sha256.prefix(10)))" : "Çıkış · Henüz çekilmedi",
-                            media: moveOutMedia
+                            media: moveOutMedia,
+                            circles: moveOutCircles
                         )
                     }
                 } else {
@@ -190,8 +194,8 @@ public struct ComparisonPaneView: View {
                     VStack(spacing: 8) {
                         GeometryReader { geo in
                             ZStack(alignment: .leading) {
-                                photoBox(title: "Çıkış fotoğrafı", media: moveOutMedia)
-                                photoBox(title: "Giriş fotoğrafı", media: moveInMedia)
+                                photoBox(title: "Çıkış fotoğrafı", media: moveOutMedia, circles: moveOutCircles)
+                                photoBox(title: "Giriş fotoğrafı", media: moveInMedia, circles: moveInCircles)
                                     .mask(
                                         HStack(spacing: 0) {
                                             Rectangle().frame(width: geo.size.width * splitRatio)
@@ -285,9 +289,9 @@ public struct ComparisonPaneView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func photoSlot(title: String, caption: String, media: MediaRecord?) -> some View {
+    private func photoSlot(title: String, caption: String, media: MediaRecord?, circles: [NormalizedCircle] = []) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            photoBox(title: title, media: media)
+            photoBox(title: title, media: media, circles: circles)
                 .aspectRatio(3.0 / 4.0, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 18))
             Text(caption)
@@ -298,25 +302,37 @@ public struct ComparisonPaneView: View {
     }
 
     @ViewBuilder
-    private func photoBox(title: String, media: MediaRecord?) -> some View {
-        if let media, let data = store.loadMediaData(filename: media.localFilename), let img = UIImage(data: data) {
-            Image(uiImage: img)
-                .resizable()
-                .scaledToFill()
-        } else {
+    private func photoBox(title: String, media: MediaRecord?, circles: [NormalizedCircle] = []) -> some View {
+        GeometryReader { geo in
             ZStack {
-                KiraKanitTokens.Colors.surfaceSubtle(for: scheme)
-                VStack(spacing: 4) {
-                    Text(title)
-                        .font(KiraKanitFont.body(13, weight: .semibold))
-                        .foregroundStyle(KiraKanitTokens.Colors.muted(for: scheme))
-                    if let media {
-                        Text("#\(String(media.sha256.prefix(10)))")
-                            .font(.system(size: 10, design: .monospaced))
+                if let media, let data = store.loadMediaData(filename: media.localFilename), let img = UIImage(data: data) {
+                    Image(uiImage: img)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    KiraKanitTokens.Colors.surfaceSubtle(for: scheme)
+                    VStack(spacing: 4) {
+                        Text(title)
+                            .font(KiraKanitFont.body(13, weight: .semibold))
                             .foregroundStyle(KiraKanitTokens.Colors.muted(for: scheme))
+                        if let media {
+                            Text("#\(String(media.sha256.prefix(10)))")
+                                .font(.system(size: 10, design: .monospaced))
+                                .foregroundStyle(KiraKanitTokens.Colors.muted(for: scheme))
+                        }
                     }
                 }
+                ForEach(Array(circles.enumerated()), id: \.offset) { _, c in
+                    let p = c.project(width: geo.size.width, height: geo.size.height)
+                    Circle()
+                        .stroke(KiraKanitTokens.Colors.pendingDot(for: scheme), lineWidth: 2.5)
+                        .fill(KiraKanitTokens.Colors.pendingDot(for: scheme).opacity(0.18))
+                        .frame(width: p.r * 2, height: p.r * 2)
+                        .position(x: p.x, y: p.y)
+                }
             }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .clipped()
         }
     }
 }

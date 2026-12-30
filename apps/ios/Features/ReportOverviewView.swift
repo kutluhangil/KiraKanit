@@ -11,6 +11,7 @@ public struct ReportOverviewView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showPropertyForm = false
     @State private var captureRoomTarget: RoomRecord?
+    @State private var detailRoomTarget: RoomRecord?
     @State private var annotateTarget: (roomId: String, media: MediaRecord)?
     @State private var showDamagesAndMeters = false
     @State private var showApprovalSheet = false
@@ -40,6 +41,15 @@ public struct ReportOverviewView: View {
         }
         onSelectRoom(room)
         captureRoomTarget = room
+    }
+
+    private func openRoom(for room: RoomRecord, in report: InspectionReport) {
+        onSelectRoom(room)
+        if room.isCompleted {
+            detailRoomTarget = room
+        } else {
+            openCapture(for: room, in: report)
+        }
     }
 
     public var body: some View {
@@ -85,6 +95,17 @@ public struct ReportOverviewView: View {
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showPropertyForm) {
             PropertyFormView(store: store)
+        }
+        .sheet(item: $detailRoomTarget) { room in
+            if let report = store.activeReport {
+                RoomDetailView(
+                    store: store,
+                    reportId: report.id,
+                    roomId: room.id,
+                    onStartCapture: { openCapture(for: room, in: report) },
+                    onAnnotateMedia: { media in annotateTarget = (room.id, media) }
+                )
+            }
         }
         .fullScreenCover(item: $captureRoomTarget) { room in
             if let report = store.activeReport {
@@ -157,9 +178,34 @@ public struct ReportOverviewView: View {
                     .font(KiraKanitFont.body(13, weight: .semibold, relativeTo: .caption))
                     .tracking(0.4)
                     .foregroundStyle(KiraKanitTokens.Colors.muted(for: scheme))
-                Text(report.propertyLabel)
-                    .font(KiraKanitFont.serif(KiraKanitTokens.Typography.pageTitleSize, bold: true, relativeTo: .largeTitle))
-                    .foregroundStyle(KiraKanitTokens.Colors.ink(for: scheme))
+                if store.reports.count > 1 {
+                    Menu {
+                        ForEach(store.reports) { item in
+                            Button {
+                                store.selectReport(id: item.id)
+                            } label: {
+                                Label(
+                                    "\(item.propertyLabel) · \(item.kind.labelTR) v\(item.version)",
+                                    systemImage: item.id == report.id ? "checkmark" : "doc.text"
+                                )
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(report.propertyLabel)
+                                .font(KiraKanitFont.serif(KiraKanitTokens.Typography.pageTitleSize, bold: true, relativeTo: .largeTitle))
+                                .foregroundStyle(KiraKanitTokens.Colors.ink(for: scheme))
+                            Image(systemName: "chevron.down.circle.fill")
+                                .font(.title3)
+                                .foregroundStyle(KiraKanitTokens.Colors.primary(for: scheme))
+                        }
+                    }
+                    .accessibilityLabel("Tutanak seç")
+                } else {
+                    Text(report.propertyLabel)
+                        .font(KiraKanitFont.serif(KiraKanitTokens.Typography.pageTitleSize, bold: true, relativeTo: .largeTitle))
+                        .foregroundStyle(KiraKanitTokens.Colors.ink(for: scheme))
+                }
             }
             Spacer()
             Button {
@@ -201,7 +247,7 @@ public struct ReportOverviewView: View {
             FlowPillLayout(spacing: 6) {
                 ForEach(report.rooms) { room in
                     Button {
-                        openCapture(for: room, in: report)
+                        openRoom(for: room, in: report)
                     } label: {
                         Text(room.name)
                             .font(KiraKanitFont.body(KiraKanitTokens.Typography.chipSize, weight: .semibold, relativeTo: .footnote))
@@ -276,7 +322,7 @@ public struct ReportOverviewView: View {
             VStack(spacing: 0) {
                 ForEach(Array(report.rooms.enumerated()), id: \.element.id) { idx, room in
                     Button {
-                        openCapture(for: room, in: report)
+                        openRoom(for: room, in: report)
                     } label: {
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 2) {

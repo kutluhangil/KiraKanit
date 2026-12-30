@@ -2,6 +2,215 @@ import Foundation
 import KiraKanitCore
 import Observation
 
+public enum ApartmentType: String, Codable, CaseIterable, Sendable {
+    case studio = "1+0"
+    case onePlusOne = "1+1"
+    case twoPlusOne = "2+1"
+    case threePlusOne = "3+1"
+    case duplex = "Dubleks"
+
+    public var labelTR: String { rawValue }
+
+    public var defaultRoomNames: [String] {
+        switch self {
+        case .studio:
+            return ["Salon / Yaşam", "Mutfak", "Banyo", "Antre", "Sayaçlar"]
+        case .onePlusOne:
+            return ["Salon", "Mutfak", "Banyo", "Yatak 1", "Balkon", "Antre", "Sayaçlar"]
+        case .twoPlusOne:
+            return ["Salon", "Mutfak", "Banyo", "Yatak 1", "Yatak 2", "Balkon", "Antre", "WC", "Sayaçlar"]
+        case .threePlusOne:
+            return ["Salon", "Mutfak", "Banyo", "Yatak 1", "Yatak 2", "Yatak 3", "Balkon", "Antre", "WC", "Sayaçlar"]
+        case .duplex:
+            return ["Salon", "Mutfak", "Banyo", "Üst Banyo", "Yatak 1", "Yatak 2", "Yatak 3", "Teras / Balkon", "Antre", "Sayaçlar"]
+        }
+    }
+}
+
+public enum PaintCondition: String, Codable, CaseIterable, Sendable {
+    case freshlyPainted = "Yeni boyalı"
+    case cleanMinorWear = "Temiz (hafif izli)"
+    case unpainted = "Boyasız teslim"
+    case tenantWillPaint = "Kiracı boyayacak"
+
+    public var labelTR: String { rawValue }
+}
+
+public struct KeyInventory: Codable, Equatable, Sendable {
+    public var doorKeys: Int
+    public var lockChanged: Bool
+    public var buildingTags: Int
+    public var garageRemotes: Int
+    public var mailboxKeys: Int
+    public var siteCards: Int
+
+    public var totalCount: Int {
+        doorKeys + buildingTags + garageRemotes + mailboxKeys + siteCards
+    }
+
+    public init(
+        doorKeys: Int = 2,
+        lockChanged: Bool = false,
+        buildingTags: Int = 2,
+        garageRemotes: Int = 0,
+        mailboxKeys: Int = 1,
+        siteCards: Int = 0
+    ) {
+        self.doorKeys = doorKeys
+        self.lockChanged = lockChanged
+        self.buildingTags = buildingTags
+        self.garageRemotes = garageRemotes
+        self.mailboxKeys = mailboxKeys
+        self.siteCards = siteCards
+    }
+}
+
+public struct DepositInfo: Codable, Equatable, Sendable {
+    public var amount: String
+    public var currency: String // "TL" | "USD" | "EUR" | "Gram Altın"
+    public var paymentMethod: String // "IBAN / Havale" | "Elden" | "Vadeli Hesap (TBK 342)"
+    public var refundNote: String
+
+    public init(
+        amount: String = "",
+        currency: String = "TL",
+        paymentMethod: String = "IBAN / Havale",
+        refundNote: String = ""
+    ) {
+        self.amount = amount
+        self.currency = currency
+        self.paymentMethod = paymentMethod
+        self.refundNote = refundNote
+    }
+}
+
+public struct SystemChecklist: Codable, Equatable, Sendable {
+    public var combiStatus: String
+    public var dampnessStatus: String
+    public var windowsStatus: String
+    public var plumbingStatus: String
+
+    public init(
+        combiStatus: String = "Çalışıyor",
+        dampnessStatus: String = "Rutubet / küf yok",
+        windowsStatus: String = "Pimapen ve kilitler sağlam",
+        plumbingStatus: String = "Musluk / sifon kaçağı yok"
+    ) {
+        self.combiStatus = combiStatus
+        self.dampnessStatus = dampnessStatus
+        self.windowsStatus = windowsStatus
+        self.plumbingStatus = plumbingStatus
+    }
+}
+
+public struct MoveOutHandover: Codable, Equatable, Sendable {
+    public var keysReturnedAt: String
+    public var receivedBy: String
+    public var tbk335Statement: String
+
+    public init(keysReturnedAt: String = "", receivedBy: String = "", tbk335Statement: String = "") {
+        self.keysReturnedAt = keysReturnedAt
+        self.receivedBy = receivedBy
+        self.tbk335Statement = tbk335Statement
+    }
+}
+
+public struct TurkeyHandoverDetails: Codable, Equatable, Sendable {
+    public var apartmentType: ApartmentType
+    public var furnished: Bool
+    public var paintCondition: PaintCondition
+    public var paintNote: String
+    public var keys: KeyInventory
+    public var deposit: DepositInfo
+    public var duesCleared: Bool
+    public var duesNote: String
+    public var systems: SystemChecklist
+    public var handover: MoveOutHandover
+
+    public init(
+        apartmentType: ApartmentType = .twoPlusOne,
+        furnished: Bool = false,
+        paintCondition: PaintCondition = .cleanMinorWear,
+        paintNote: String = "",
+        keys: KeyInventory = KeyInventory(),
+        deposit: DepositInfo = DepositInfo(),
+        duesCleared: Bool = true,
+        duesNote: String = "",
+        systems: SystemChecklist = SystemChecklist(),
+        handover: MoveOutHandover = MoveOutHandover()
+    ) {
+        self.apartmentType = apartmentType
+        self.furnished = furnished
+        self.paintCondition = paintCondition
+        self.paintNote = paintNote
+        self.keys = keys
+        self.deposit = deposit
+        self.duesCleared = duesCleared
+        self.duesNote = duesNote
+        self.systems = systems
+        self.handover = handover
+    }
+
+    public func pdfSummaryLines() -> [String] {
+        var lines: [String] = []
+        let furn = furnished ? "Eşyalı" : "Boş"
+        let paintTail = paintNote.isEmpty ? "" : " (\(paintNote))"
+        lines.append("Daire: \(apartmentType.labelTR) · \(furn) · Boya: \(paintCondition.labelTR)\(paintTail)")
+        let lockInfo = keys.lockChanged ? " (kilit değiştirildi)" : ""
+        lines.append("Anahtar/Kart: Çelik kapı \(keys.doorKeys)\(lockInfo), Bina tag \(keys.buildingTags), Kumanda \(keys.garageRemotes), Posta/Depo \(keys.mailboxKeys), Site kartı \(keys.siteCards)")
+        if !deposit.amount.trimmingCharacters(in: .whitespaces).isEmpty {
+            let refundTail = deposit.refundNote.isEmpty ? "" : " · Not: \(deposit.refundNote)"
+            lines.append("Depozito: \(deposit.amount) \(deposit.currency) (\(deposit.paymentMethod))\(refundTail)")
+        }
+        let duesText = duesCleared ? "Geçmiş dönem aidat/fatura borcu yoktur" : "Devredilen borç/not: \(duesNote.isEmpty ? "Belirtilmedi" : duesNote)"
+        lines.append("Aidat/Fatura: \(duesText)")
+        lines.append("Kontroller: Kombi: \(systems.combiStatus) · Nem: \(systems.dampnessStatus)")
+        lines.append("Tesisat/Doğrama: \(systems.plumbingStatus) · \(systems.windowsStatus)")
+        if !handover.tbk335Statement.isEmpty || !handover.receivedBy.isEmpty {
+            let who = handover.receivedBy.isEmpty ? "" : "Teslim alan: \(handover.receivedBy) · "
+            let when = handover.keysReturnedAt.isEmpty ? "" : "\(handover.keysReturnedAt) · "
+            lines.append("TBK md. 335 Tahliye Şerhi: \(who)\(when)\(handover.tbk335Statement)")
+        }
+        return lines
+    }
+
+    public func toDictionary() -> [String: Any] {
+        [
+            "apartmentType": apartmentType.rawValue,
+            "furnished": furnished,
+            "paintCondition": paintCondition.rawValue,
+            "paintNote": paintNote,
+            "keys": [
+                "doorKeys": keys.doorKeys,
+                "lockChanged": keys.lockChanged,
+                "buildingTags": keys.buildingTags,
+                "garageRemotes": keys.garageRemotes,
+                "mailboxKeys": keys.mailboxKeys,
+                "siteCards": keys.siteCards
+            ],
+            "deposit": [
+                "amount": deposit.amount,
+                "currency": deposit.currency,
+                "paymentMethod": deposit.paymentMethod,
+                "refundNote": deposit.refundNote
+            ],
+            "duesCleared": duesCleared,
+            "duesNote": duesNote,
+            "systems": [
+                "combiStatus": systems.combiStatus,
+                "dampnessStatus": systems.dampnessStatus,
+                "windowsStatus": systems.windowsStatus,
+                "plumbingStatus": systems.plumbingStatus
+            ],
+            "handover": [
+                "keysReturnedAt": handover.keysReturnedAt,
+                "receivedBy": handover.receivedBy,
+                "tbk335Statement": handover.tbk335Statement
+            ]
+        ]
+    }
+}
+
 public struct PartyMember: Identifiable, Codable, Equatable, Sendable {
     public let id: String
     public var name: String
@@ -114,6 +323,7 @@ public struct MeterReading: Identifiable, Codable, Equatable, Sendable {
     public let id: String
     public var kind: MeterKind
     public var value: String
+    public var subscriberNo: String
     public var mediaId: String?
     public var ocrConfirmed: Bool
 
@@ -121,14 +331,30 @@ public struct MeterReading: Identifiable, Codable, Equatable, Sendable {
         id: String = UUID().uuidString,
         kind: MeterKind,
         value: String = "",
+        subscriberNo: String = "",
         mediaId: String? = nil,
         ocrConfirmed: Bool = false
     ) {
         self.id = id
         self.kind = kind
         self.value = value
+        self.subscriberNo = subscriberNo
         self.mediaId = mediaId
         self.ocrConfirmed = ocrConfirmed
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, kind, value, subscriberNo, mediaId, ocrConfirmed
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        kind = try c.decode(MeterKind.self, forKey: .kind)
+        value = try c.decodeIfPresent(String.self, forKey: .value) ?? ""
+        subscriberNo = try c.decodeIfPresent(String.self, forKey: .subscriberNo) ?? ""
+        mediaId = try c.decodeIfPresent(String.self, forKey: .mediaId)
+        ocrConfirmed = try c.decodeIfPresent(Bool.self, forKey: .ocrConfirmed) ?? false
     }
 }
 
@@ -183,6 +409,7 @@ public struct InspectionReport: Identifiable, Codable, Equatable, Sendable {
     public var fixtures: [String]
     public var keyCount: Int
     public var approvals: [ApprovalRecord]
+    public var turkeyDetails: TurkeyHandoverDetails
 
     public var completedRoomCount: Int {
         rooms.filter(\.isCompleted).count
@@ -235,7 +462,8 @@ public struct InspectionReport: Identifiable, Codable, Equatable, Sendable {
         meters: [MeterReading] = MeterKind.allCases.map { MeterReading(kind: $0) },
         fixtures: [String] = [],
         keyCount: Int = 2,
-        approvals: [ApprovalRecord] = []
+        approvals: [ApprovalRecord] = [],
+        turkeyDetails: TurkeyHandoverDetails = TurkeyHandoverDetails()
     ) {
         self.id = id
         self.propertyId = propertyId
@@ -256,13 +484,59 @@ public struct InspectionReport: Identifiable, Codable, Equatable, Sendable {
         self.fixtures = fixtures
         self.keyCount = keyCount
         self.approvals = approvals
+        self.turkeyDetails = turkeyDetails
     }
 
-    public static func defaultRooms() -> [RoomRecord] {
-        let names = ["Salon", "Mutfak", "Banyo", "Yatak 1", "Yatak 2", "Balkon", "Antre", "WC", "Sayaçlar"]
-        return names.enumerated().map { idx, name in
+    private enum CodingKeys: String, CodingKey {
+        case id, propertyId, propertyLabel, addressText, city, floorUnit, kind, basedOnReportId
+        case version, status, manifestSha256, lockedAt, createdAt, parties, rooms, meters
+        case fixtures, keyCount, approvals, turkeyDetails
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        propertyId = try c.decodeIfPresent(String.self, forKey: .propertyId) ?? UUID().uuidString
+        propertyLabel = try c.decode(String.self, forKey: .propertyLabel)
+        addressText = try c.decodeIfPresent(String.self, forKey: .addressText) ?? ""
+        city = try c.decodeIfPresent(String.self, forKey: .city) ?? "İstanbul"
+        floorUnit = try c.decodeIfPresent(String.self, forKey: .floorUnit) ?? ""
+        kind = try c.decodeIfPresent(ReportKind.self, forKey: .kind) ?? .moveIn
+        basedOnReportId = try c.decodeIfPresent(String.self, forKey: .basedOnReportId)
+        version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
+        status = try c.decodeIfPresent(ReportStatus.self, forKey: .status) ?? .draft
+        manifestSha256 = try c.decodeIfPresent(String.self, forKey: .manifestSha256)
+        lockedAt = try c.decodeIfPresent(Date.self, forKey: .lockedAt)
+        createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+        parties = try c.decodeIfPresent([PartyMember].self, forKey: .parties) ?? []
+        rooms = try c.decodeIfPresent([RoomRecord].self, forKey: .rooms) ?? InspectionReport.defaultRooms()
+        meters = try c.decodeIfPresent([MeterReading].self, forKey: .meters) ?? MeterKind.allCases.map { MeterReading(kind: $0) }
+        fixtures = try c.decodeIfPresent([String].self, forKey: .fixtures) ?? []
+        keyCount = try c.decodeIfPresent(Int.self, forKey: .keyCount) ?? 2
+        approvals = try c.decodeIfPresent([ApprovalRecord].self, forKey: .approvals) ?? []
+        turkeyDetails = try c.decodeIfPresent(TurkeyHandoverDetails.self, forKey: .turkeyDetails) ?? TurkeyHandoverDetails()
+    }
+
+    public static func defaultRooms(for type: ApartmentType = .twoPlusOne) -> [RoomRecord] {
+        type.defaultRoomNames.enumerated().map { idx, name in
             RoomRecord(name: name, sort: idx + 1, isMetersArea: name == "Sayaçlar")
         }
+    }
+
+    public static func defaultFixtures(furnished: Bool) -> [String] {
+        if furnished {
+            return [
+                "Kombi (çalışıyor)",
+                "Ankastre ocak ve davlumbaz",
+                "Buzdolabı",
+                "Çamaşır makinesi",
+                "Bulaşık makinesi",
+                "Koltuk takımı ve yemek masası",
+                "Yatak ve gardırop",
+                "Perdeler ve aydınlatmalar"
+            ]
+        }
+        return ["Kombi (çalışıyor)", "Ankastre ocak ve davlumbaz", "Perdeler"]
     }
 }
 
@@ -318,6 +592,13 @@ public final class KiraKanitStore {
         return dir.appendingPathComponent("kirakanit-upload-queue-v1.json")
     }
 
+    public func selectReport(id: String) {
+        guard let target = reports.first(where: { $0.id == id }) else { return }
+        selectedReportId = target.id
+        selectedRoomId = target.rooms.first?.id
+        save()
+    }
+
     public func markMediaUploaded(reportId: String, mediaId: String, serverReceivedAt: Date) {
         guard let rIdx = reports.firstIndex(where: { $0.id == reportId }) else { return }
         for rmIdx in reports[rIdx].rooms.indices {
@@ -360,8 +641,13 @@ public final class KiraKanitStore {
         floorUnit: String,
         keyCount: Int,
         parties: [PartyMember],
-        fixtures: [String]
+        fixtures: [String],
+        turkeyDetails: TurkeyHandoverDetails = TurkeyHandoverDetails()
     ) -> InspectionReport {
+        var resolvedDetails = turkeyDetails
+        if resolvedDetails.keys.totalCount == 0 && keyCount > 0 {
+            resolvedDetails.keys.doorKeys = keyCount
+        }
         var report = InspectionReport(
             propertyLabel: label.trimmingCharacters(in: .whitespacesAndNewlines),
             addressText: addressText.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -371,9 +657,10 @@ public final class KiraKanitStore {
             version: 1,
             status: .draft,
             parties: parties,
-            rooms: InspectionReport.defaultRooms(),
+            rooms: InspectionReport.defaultRooms(for: resolvedDetails.apartmentType),
             fixtures: fixtures,
-            keyCount: max(0, keyCount)
+            keyCount: max(0, max(keyCount, resolvedDetails.keys.totalCount)),
+            turkeyDetails: resolvedDetails
         )
         report.manifestSha256 = report.computeCurrentManifest()
         reports.insert(report, at: 0)
@@ -382,6 +669,15 @@ public final class KiraKanitStore {
         hasCompletedOnboarding = true
         save()
         return report
+    }
+
+    public func updateTurkeyDetails(reportId: String, details: TurkeyHandoverDetails) {
+        guard let rIdx = reports.firstIndex(where: { $0.id == reportId }),
+              reports[rIdx].status != .locked
+        else { return }
+        reports[rIdx].turkeyDetails = details
+        reports[rIdx].keyCount = max(0, details.keys.totalCount)
+        save()
     }
 
     @discardableResult
@@ -439,6 +735,21 @@ public final class KiraKanitStore {
         return record
     }
 
+    public func deleteMedia(reportId: String, roomId: String, mediaId: String) {
+        guard let rIdx = reports.firstIndex(where: { $0.id == reportId }),
+              reports[rIdx].status != .locked,
+              let rmIdx = reports[rIdx].rooms.firstIndex(where: { $0.id == roomId })
+        else { return }
+        if let media = reports[rIdx].rooms[rmIdx].media.first(where: { $0.id == mediaId }),
+           !media.localFilename.isEmpty {
+            try? FileManager.default.removeItem(at: mediaDirectoryURL.appendingPathComponent(media.localFilename))
+        }
+        reports[rIdx].rooms[rmIdx].media.removeAll { $0.id == mediaId }
+        reports[rIdx].rooms[rmIdx].damages.removeAll { $0.mediaId == mediaId }
+        reports[rIdx].manifestSha256 = reports[rIdx].computeCurrentManifest()
+        save()
+    }
+
     public func loadMediaData(filename: String) -> Data? {
         guard !filename.isEmpty else { return nil }
         return try? Data(contentsOf: mediaDirectoryURL.appendingPathComponent(filename))
@@ -470,10 +781,39 @@ public final class KiraKanitStore {
         return record
     }
 
+    public func updateDamage(
+        reportId: String,
+        roomId: String,
+        damageId: String,
+        note: String,
+        severity: DamageSeverity,
+        existedAtMoveIn: Bool
+    ) {
+        guard let rIdx = reports.firstIndex(where: { $0.id == reportId }),
+              reports[rIdx].status != .locked,
+              let rmIdx = reports[rIdx].rooms.firstIndex(where: { $0.id == roomId }),
+              let dIdx = reports[rIdx].rooms[rmIdx].damages.firstIndex(where: { $0.id == damageId })
+        else { return }
+        reports[rIdx].rooms[rmIdx].damages[dIdx].note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        reports[rIdx].rooms[rmIdx].damages[dIdx].severity = severity
+        reports[rIdx].rooms[rmIdx].damages[dIdx].existedAtMoveIn = existedAtMoveIn
+        save()
+    }
+
+    public func deleteDamage(reportId: String, roomId: String, damageId: String) {
+        guard let rIdx = reports.firstIndex(where: { $0.id == reportId }),
+              reports[rIdx].status != .locked,
+              let rmIdx = reports[rIdx].rooms.firstIndex(where: { $0.id == roomId })
+        else { return }
+        reports[rIdx].rooms[rmIdx].damages.removeAll { $0.id == damageId }
+        save()
+    }
+
     public func updateMeter(
         reportId: String,
         kind: MeterKind,
         value: String,
+        subscriberNo: String? = nil,
         mediaId: String? = nil,
         ocrConfirmed: Bool = true
     ) {
@@ -482,10 +822,36 @@ public final class KiraKanitStore {
         else { return }
         if let mIdx = reports[rIdx].meters.firstIndex(where: { $0.kind == kind }) {
             reports[rIdx].meters[mIdx].value = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let subscriberNo {
+                reports[rIdx].meters[mIdx].subscriberNo = subscriberNo.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
             if let mediaId { reports[rIdx].meters[mIdx].mediaId = mediaId }
             reports[rIdx].meters[mIdx].ocrConfirmed = ocrConfirmed
         } else {
-            reports[rIdx].meters.append(MeterReading(kind: kind, value: value, mediaId: mediaId, ocrConfirmed: ocrConfirmed))
+            reports[rIdx].meters.append(
+                MeterReading(
+                    kind: kind,
+                    value: value,
+                    subscriberNo: subscriberNo ?? "",
+                    mediaId: mediaId,
+                    ocrConfirmed: ocrConfirmed
+                )
+            )
+        }
+        save()
+    }
+
+    public func applyRemoteStatus(
+        reportId: String,
+        status: ReportStatus,
+        lockedAt: Date?,
+        approvals: [ApprovalRecord]
+    ) {
+        guard let rIdx = reports.firstIndex(where: { $0.id == reportId }) else { return }
+        reports[rIdx].status = status
+        if let lockedAt { reports[rIdx].lockedAt = lockedAt }
+        if !approvals.isEmpty {
+            reports[rIdx].approvals = approvals
         }
         save()
     }
@@ -523,13 +889,12 @@ public final class KiraKanitStore {
         return approval
     }
 
-    /// Creates a new editable version (v+1) from a locked/approved report while preserving the original locked version.
     @discardableResult
     public func createNewVersion(fromReportId: String) -> InspectionReport? {
         guard let source = reports.first(where: { $0.id == fromReportId }) else { return nil }
-        var next = source
-        next = InspectionReport(
+        var next = InspectionReport(
             id: UUID().uuidString,
+            propertyId: source.propertyId,
             propertyLabel: source.propertyLabel,
             addressText: source.addressText,
             city: source.city,
@@ -546,7 +911,8 @@ public final class KiraKanitStore {
             meters: source.meters,
             fixtures: source.fixtures,
             keyCount: source.keyCount,
-            approvals: []
+            approvals: [],
+            turkeyDetails: source.turkeyDetails
         )
         next.manifestSha256 = next.computeCurrentManifest()
         reports.insert(next, at: 0)
@@ -555,7 +921,6 @@ public final class KiraKanitStore {
         return next
     }
 
-    /// Creates a move-out report copying room structure from move-in and carrying over move-in damages with existedAtMoveIn = true.
     @discardableResult
     public func createMoveOutReport(fromMoveInId: String) -> InspectionReport? {
         guard let moveIn = reports.first(where: { $0.id == fromMoveInId && $0.kind == .moveIn }) else { return nil }
@@ -577,7 +942,11 @@ public final class KiraKanitStore {
                 damages: carriedDamages
             )
         }
+        let carriedMeters = moveIn.meters.map {
+            MeterReading(kind: $0.kind, value: "", subscriberNo: $0.subscriberNo, ocrConfirmed: false)
+        }
         var moveOut = InspectionReport(
+            propertyId: moveIn.propertyId,
             propertyLabel: moveIn.propertyLabel,
             addressText: moveIn.addressText,
             city: moveIn.city,
@@ -588,9 +957,10 @@ public final class KiraKanitStore {
             status: .draft,
             parties: moveIn.parties,
             rooms: copiedRooms,
-            meters: MeterKind.allCases.map { MeterReading(kind: $0) },
+            meters: carriedMeters,
             fixtures: moveIn.fixtures,
-            keyCount: moveIn.keyCount
+            keyCount: moveIn.keyCount,
+            turkeyDetails: moveIn.turkeyDetails
         )
         moveOut.manifestSha256 = moveOut.computeCurrentManifest()
         reports.insert(moveOut, at: 0)
@@ -610,6 +980,17 @@ public final class KiraKanitStore {
     public func pairedMoveOutReport(for report: InspectionReport) -> InspectionReport? {
         if report.kind == .moveOut { return report }
         return reports.first(where: { $0.kind == .moveOut && $0.basedOnReportId == report.id })
+    }
+
+    /// Returns move-in photo bytes for the same room & stepKey so move-out capture can render a 30% ghost overlay.
+    public func ghostOverlayData(forMoveOutReportId reportId: String, roomName: String, stepKey: String) -> Data? {
+        guard let report = reports.first(where: { $0.id == reportId }),
+              report.kind == .moveOut,
+              let moveIn = pairedMoveInReport(for: report),
+              let srcRoom = moveIn.rooms.first(where: { $0.name == roomName }),
+              let srcMedia = srcRoom.media.first(where: { $0.stepKey == stepKey })
+        else { return nil }
+        return loadMediaData(filename: srcMedia.localFilename)
     }
 
     public func save() {
@@ -695,12 +1076,23 @@ public final class KiraKanitStore {
             ],
             rooms: rooms,
             meters: [
-                MeterReading(kind: .electric, value: "14820", ocrConfirmed: true),
-                MeterReading(kind: .water, value: "", ocrConfirmed: false),
-                MeterReading(kind: .gas, value: "", ocrConfirmed: false)
+                MeterReading(kind: .electric, value: "14820", subscriberNo: "CK-4019283", ocrConfirmed: true),
+                MeterReading(kind: .water, value: "", subscriberNo: "ISKI-881204", ocrConfirmed: false),
+                MeterReading(kind: .gas, value: "", subscriberNo: "IGDAS-552019", ocrConfirmed: false)
             ],
             fixtures: ["Kombi (çalışıyor)", "Ankastre ocak ve davlumbaz", "Salon perdeleri"],
-            keyCount: 3
+            keyCount: 7,
+            turkeyDetails: TurkeyHandoverDetails(
+                apartmentType: .twoPlusOne,
+                furnished: false,
+                paintCondition: .freshlyPainted,
+                paintNote: "İç cephe silinebilir beyaz",
+                keys: KeyInventory(doorKeys: 3, lockChanged: false, buildingTags: 2, garageRemotes: 1, mailboxKeys: 1, siteCards: 0),
+                deposit: DepositInfo(amount: "40.000", currency: "TL", paymentMethod: "IBAN / Havale", refundNote: ""),
+                duesCleared: true,
+                duesNote: "",
+                systems: SystemChecklist()
+            )
         )
         report.manifestSha256 = report.computeCurrentManifest()
         return report

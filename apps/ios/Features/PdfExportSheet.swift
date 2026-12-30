@@ -28,9 +28,9 @@ public enum ReportPdfBuilder {
                 let bytes = store.loadMediaData(filename: media.localFilename)
                     ?? PdfReportGenerator.makeSyntheticJpeg(width: 400, height: 300, seed: abs(media.id.hashValue % 999) + 1, quality: 0.65)
                 let stepLabel = CaptureStep.standardSteps.first(where: { $0.key == media.stepKey })?.titleTR ?? media.stepKey
-                let notes = room.damages
-                    .filter { $0.mediaId == media.id }
-                    .map { $0.existedAtMoveIn ? "\($0.note) (Girişte vardı)" : $0.note }
+                let matchingDamages = room.damages.filter { $0.mediaId == media.id }
+                let notes = matchingDamages.map { $0.existedAtMoveIn ? "\($0.note) (Girişte vardı)" : $0.note }
+                let circles = matchingDamages.map(\.circle)
                 photoInputs.append(
                     PdfReportPhotoInput(
                         roomName: room.name,
@@ -38,7 +38,8 @@ public enum ReportPdfBuilder {
                         capturedAtDisplay: dateDisplay,
                         sha256Prefix: String(media.sha256.prefix(16)),
                         jpegData: bytes,
-                        damageNotes: notes
+                        damageNotes: notes,
+                        damageCircles: circles
                     )
                 )
             }
@@ -69,6 +70,10 @@ public enum ReportPdfBuilder {
             ? "Uyarı: Bu kayıtta cihaz saati ile sunucu alış zamanı arasında \(max(1, maxDriftSeconds / 60)) dakika fark tespit edilmiştir; sunucu alış zamanı esas alınır."
             : nil
 
+        let manifest = report.manifestSha256 ?? report.computeCurrentManifest()
+        let verifySegment = report.id == "demo-kadikoy-giris" ? "demo" : manifest
+        let verifyUrl = "\(KiraKanitServerConfig.current().baseURL.absoluteString)/dogrula/\(verifySegment)"
+
         let input = PdfReportInput(
             propertyLabel: report.propertyLabel,
             addressText: "\(report.addressText) \(report.floorUnit)".trimmingCharacters(in: .whitespaces),
@@ -76,12 +81,18 @@ public enum ReportPdfBuilder {
             dateDisplay: dateDisplay,
             version: report.version,
             partiesSummary: report.parties.map { "\($0.name) (\($0.role.labelTR))" },
-            metersSummary: report.meters.map { "\($0.kind.labelTR): \($0.value.isEmpty ? "Girilmedi" : "\($0.value) \($0.kind.unit)")" },
+            metersSummary: report.meters.map { m in
+                let val = m.value.isEmpty ? "Girilmedi" : "\(m.value) \(m.kind.unit)"
+                let sub = m.subscriberNo.isEmpty ? "" : " · Tesisat: \(m.subscriberNo)"
+                return "\(m.kind.labelTR): \(val)\(sub)"
+            },
             fixturesSummary: report.fixtures,
             keyCount: report.keyCount,
-            manifestSha256: report.manifestSha256 ?? report.computeCurrentManifest(),
+            manifestSha256: manifest,
             approvalSummary: approvalSummary,
             clockDriftNote: clockDriftNote,
+            trSummaryLines: report.turkeyDetails.pdfSummaryLines(),
+            verificationUrl: verifyUrl,
             photos: photoInputs
         )
 

@@ -21,6 +21,7 @@ public struct GuidedCaptureView: View {
     @State private var lastCaptured: MediaRecord?
     @State private var activeCameraMode: CameraCaptureMediaType?
     @State private var locationProvider = LocationDistrictProvider()
+    @State private var showGhostOverlay = true
 
     private let steps = CaptureStep.standardSteps
 
@@ -79,13 +80,24 @@ public struct GuidedCaptureView: View {
                     stepChip
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        tabletopMode.toggle()
-                    } label: {
-                        Image(systemName: tabletopMode ? "rectangle.inset.filled" : "rectangle.split.1x2")
-                            .foregroundStyle(.white)
+                    HStack(spacing: 12) {
+                        if ghostImage != nil {
+                            Button {
+                                showGhostOverlay.toggle()
+                            } label: {
+                                Image(systemName: showGhostOverlay ? "square.on.square.fill" : "square.on.square")
+                                    .foregroundStyle(.white)
+                            }
+                            .accessibilityLabel("Giriş hayalet kılavuzu")
+                        }
+                        Button {
+                            tabletopMode.toggle()
+                        } label: {
+                            Image(systemName: tabletopMode ? "rectangle.inset.filled" : "rectangle.split.1x2")
+                                .foregroundStyle(.white)
+                        }
+                        .accessibilityLabel("Masa duruşu")
                     }
-                    .accessibilityLabel("Masa duruşu")
                 }
             }
             .toolbarBackground(.hidden, for: .navigationBar)
@@ -130,18 +142,38 @@ public struct GuidedCaptureView: View {
             .kiraGlassCapsule()
     }
 
+    private var ghostImage: UIImage? {
+        guard let roomName = room?.name,
+              let data = store.ghostOverlayData(forMoveOutReportId: reportId, roomName: roomName, stepKey: currentStep.key)
+        else { return nil }
+        return UIImage(data: data)
+    }
+
     private var viewfinderPane: some View {
         ZStack {
-            LinearGradient(
-                colors: [Color(red: 0.06, green: 0.10, blue: 0.18), Color(red: 0.11, green: 0.16, blue: 0.25)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+            if LiveCameraPreviewView.isLiveCameraSupported {
+                LiveCameraPreviewView()
+            } else {
+                LinearGradient(
+                    colors: [Color(red: 0.06, green: 0.10, blue: 0.18), Color(red: 0.11, green: 0.16, blue: 0.25)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            }
+
+            // 30% ghost overlay from move-in photo on move-out capture so angles match exactly
+            if showGhostOverlay, let ghost = ghostImage {
+                Image(uiImage: ghost)
+                    .resizable()
+                    .scaledToFill()
+                    .opacity(0.30)
+                    .allowsHitTesting(false)
+            }
 
             // Framing guide silhouette
             RoundedRectangle(cornerRadius: 24)
                 .strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [10, 8]))
-                .foregroundStyle(.white.opacity(0.45))
+                .foregroundStyle(.white.opacity(0.55))
                 .padding(28)
 
             VStack(spacing: 10) {
@@ -153,9 +185,17 @@ public struct GuidedCaptureView: View {
                     .foregroundStyle(.white)
                 Text(currentStep.guidanceTR)
                     .font(KiraKanitFont.body(13))
-                    .foregroundStyle(.white.opacity(0.8))
+                    .foregroundStyle(.white.opacity(0.85))
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 36)
+                if showGhostOverlay && ghostImage != nil {
+                    Text("Giriş açısı hayalet kılavuzu açık (%30)")
+                        .font(KiraKanitFont.body(11.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(.black.opacity(0.45), in: Capsule())
+                }
             }
         }
     }

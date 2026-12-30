@@ -12,6 +12,93 @@ import dev.kutluhangil.kirakanit.core.integrity.ReportStatus
 import kotlinx.serialization.Serializable
 
 @Serializable
+enum class ApartmentType(val labelTr: String, val defaultRooms: List<String>) {
+    STUDIO("1+0", listOf("Salon / Yaşam", "Mutfak", "Banyo", "Antre", "Sayaçlar")),
+    ONE_PLUS_ONE("1+1", listOf("Salon", "Mutfak", "Banyo", "Yatak 1", "Balkon", "Antre", "Sayaçlar")),
+    TWO_PLUS_ONE("2+1", listOf("Salon", "Mutfak", "Banyo", "Yatak 1", "Yatak 2", "Balkon", "Antre", "WC", "Sayaçlar")),
+    THREE_PLUS_ONE("3+1", listOf("Salon", "Mutfak", "Banyo", "Yatak 1", "Yatak 2", "Yatak 3", "Balkon", "Antre", "WC", "Sayaçlar")),
+    DUPLEX("Dubleks", listOf("Salon", "Mutfak", "Banyo", "Üst Banyo", "Yatak 1", "Yatak 2", "Yatak 3", "Teras / Balkon", "Antre", "Sayaçlar"))
+}
+
+@Serializable
+enum class PaintCondition(val labelTr: String) {
+    FRESHLY_PAINTED("Yeni boyalı"),
+    CLEAN_MINOR_WEAR("Temiz (hafif izli)"),
+    UNPAINTED("Boyasız teslim"),
+    TENANT_WILL_PAINT("Kiracı boyayacak")
+}
+
+@Serializable
+data class KeyInventory(
+    val doorKeys: Int = 2,
+    val lockChanged: Boolean = false,
+    val buildingTags: Int = 2,
+    val garageRemotes: Int = 0,
+    val mailboxKeys: Int = 1,
+    val siteCards: Int = 0
+) {
+    val totalCount: Int get() = doorKeys + buildingTags + garageRemotes + mailboxKeys + siteCards
+}
+
+@Serializable
+data class DepositInfo(
+    val amount: String = "",
+    val currency: String = "TL",
+    val paymentMethod: String = "IBAN / Havale",
+    val refundNote: String = ""
+)
+
+@Serializable
+data class SystemChecklist(
+    val combiStatus: String = "Çalışıyor",
+    val dampnessStatus: String = "Rutubet / küf yok",
+    val windowsStatus: String = "Pimapen ve kilitler sağlam",
+    val plumbingStatus: String = "Musluk / sifon kaçağı yok"
+)
+
+@Serializable
+data class MoveOutHandover(
+    val keysReturnedAt: String = "",
+    val receivedBy: String = "",
+    val tbk335Statement: String = ""
+)
+
+@Serializable
+data class TurkeyHandoverDetails(
+    val apartmentType: ApartmentType = ApartmentType.TWO_PLUS_ONE,
+    val furnished: Boolean = false,
+    val paintCondition: PaintCondition = PaintCondition.CLEAN_MINOR_WEAR,
+    val paintNote: String = "",
+    val keys: KeyInventory = KeyInventory(),
+    val deposit: DepositInfo = DepositInfo(),
+    val duesCleared: Boolean = true,
+    val duesNote: String = "",
+    val systems: SystemChecklist = SystemChecklist(),
+    val handover: MoveOutHandover = MoveOutHandover()
+) {
+    fun pdfSummaryLines(): List<String> = buildList {
+        val furn = if (furnished) "Eşyalı" else "Boş"
+        val pTail = if (paintNote.isBlank()) "" else " ($paintNote)"
+        add("Daire: ${apartmentType.labelTr} · $furn · Boya: ${paintCondition.labelTr}$pTail")
+        val lockStr = if (keys.lockChanged) " (kilit değiştirildi)" else ""
+        add("Anahtar/Kart: Kapı ${keys.doorKeys}$lockStr, Tag ${keys.buildingTags}, Kumanda ${keys.garageRemotes}, Posta ${keys.mailboxKeys}, Site ${keys.siteCards}")
+        if (deposit.amount.isNotBlank()) {
+            val rTail = if (deposit.refundNote.isBlank()) "" else " · Not: ${deposit.refundNote}"
+            add("Depozito: ${deposit.amount} ${deposit.currency} (${deposit.paymentMethod})$rTail")
+        }
+        val duesStr = if (duesCleared) "Geçmiş dönem aidat/fatura borcu yoktur" else "Devredilen borç: ${duesNote.ifBlank { "Belirtilmedi" }}"
+        add("Aidat/Fatura: $duesStr")
+        add("Kontroller: Kombi: ${systems.combiStatus} · Nem: ${systems.dampnessStatus}")
+        add("Tesisat/Doğrama: ${systems.plumbingStatus} · ${systems.windowsStatus}")
+        if (handover.tbk335Statement.isNotBlank() || handover.receivedBy.isNotBlank()) {
+            val who = if (handover.receivedBy.isBlank()) "" else "Teslim alan: ${handover.receivedBy} · "
+            val whenStr = if (handover.keysReturnedAt.isBlank()) "" else "${handover.keysReturnedAt} · "
+            add("TBK md. 335 Tahliye Şerhi: $who$whenStr${handover.tbk335Statement}")
+        }
+    }
+}
+
+@Serializable
 data class PartyMember(
     val id: String,
     val name: String,
@@ -71,6 +158,7 @@ data class RoomRecord(
 data class MeterReading(
     val kind: MeterKind,
     val value: String = "",
+    val subscriberNo: String = "",
     val ocrConfirmed: Boolean = false
 )
 
@@ -93,6 +181,7 @@ data class InspectionReport(
     val fixtures: List<String> = emptyList(),
     val keyCount: Int = 2,
     val approvals: List<ApprovalRecord> = emptyList(),
+    val turkeyDetails: TurkeyHandoverDetails = TurkeyHandoverDetails(),
     val manifestSha256: String = ""
 ) {
     val completedRoomCount: Int get() = rooms.count { it.isCompleted }
@@ -115,6 +204,18 @@ data class InspectionReport(
     }
 
     companion object {
+        fun defaultFixtures(furnished: Boolean): List<String> =
+            if (furnished) listOf(
+                "Kombi (çalışıyor)",
+                "Ankastre ocak ve davlumbaz",
+                "Buzdolabı",
+                "Çamaşır makinesi",
+                "Bulaşık makinesi",
+                "Koltuk takımı ve yemek masası",
+                "Yatak ve gardırop",
+                "Perdeler ve aydınlatmalar"
+            ) else listOf("Kombi (çalışıyor)", "Ankastre ocak ve davlumbaz", "Perdeler")
+
         fun demoReport(): InspectionReport {
             fun makeMedia(roomId: String, count: Int): List<MediaRecord> =
                 (0 until count).map { idx ->
@@ -173,12 +274,20 @@ data class InspectionReport(
                 ),
                 rooms = rooms,
                 meters = listOf(
-                    MeterReading(MeterKind.ELECTRIC, "14820", true),
-                    MeterReading(MeterKind.WATER, "", false),
-                    MeterReading(MeterKind.GAS, "", false)
+                    MeterReading(MeterKind.ELECTRIC, "14820", "CK-4019283", true),
+                    MeterReading(MeterKind.WATER, "", "ISKI-881204", false),
+                    MeterReading(MeterKind.GAS, "", "IGDAS-552019", false)
                 ),
                 fixtures = listOf("Kombi (çalışıyor)", "Ankastre ocak ve davlumbaz", "Salon perdeleri"),
-                keyCount = 3
+                keyCount = 7,
+                turkeyDetails = TurkeyHandoverDetails(
+                    apartmentType = ApartmentType.TWO_PLUS_ONE,
+                    furnished = false,
+                    paintCondition = PaintCondition.FRESHLY_PAINTED,
+                    paintNote = "İç cephe silinebilir beyaz",
+                    keys = KeyInventory(doorKeys = 3, buildingTags = 2, garageRemotes = 1, mailboxKeys = 1),
+                    deposit = DepositInfo(amount = "40.000", currency = "TL", paymentMethod = "IBAN / Havale")
+                )
             )
             return base.copy(manifestSha256 = base.computeManifestSha256())
         }

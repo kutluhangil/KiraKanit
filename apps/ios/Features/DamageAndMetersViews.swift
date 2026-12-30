@@ -211,6 +211,7 @@ private struct MeterRowEditor: View {
     let reportId: String
     let meter: MeterReading
     @State private var draftValue: String
+    @State private var draftSubscriberNo: String
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var ocrBusy = false
 
@@ -219,6 +220,7 @@ private struct MeterRowEditor: View {
         self.reportId = reportId
         self.meter = meter
         _draftValue = State(initialValue: meter.value)
+        _draftSubscriberNo = State(initialValue: meter.subscriberNo)
     }
 
     var body: some View {
@@ -237,13 +239,19 @@ private struct MeterRowEditor: View {
                     .multilineTextAlignment(.trailing)
                     .frame(width: 96)
                     .onSubmit {
-                        store.updateMeter(reportId: reportId, kind: meter.kind, value: draftValue, ocrConfirmed: true)
+                        store.updateMeter(reportId: reportId, kind: meter.kind, value: draftValue, subscriberNo: draftSubscriberNo, ocrConfirmed: true)
                     }
                 Button("Onayla") {
-                    store.updateMeter(reportId: reportId, kind: meter.kind, value: draftValue, ocrConfirmed: true)
+                    store.updateMeter(reportId: reportId, kind: meter.kind, value: draftValue, subscriberNo: draftSubscriberNo, ocrConfirmed: true)
                 }
                 .buttonStyle(.bordered)
             }
+            TextField("Tesisat / Abone No (isteğe bağlı, ör. İSKİ / İGDAŞ)", text: $draftSubscriberNo)
+                .font(KiraKanitFont.body(12.5))
+                .textInputAutocapitalization(.characters)
+                .onSubmit {
+                    store.updateMeter(reportId: reportId, kind: meter.kind, value: draftValue, subscriberNo: draftSubscriberNo, ocrConfirmed: meter.ocrConfirmed)
+                }
             HStack {
                 PhotosPicker(selection: $selectedPhoto, matching: .images) {
                     Label(ocrBusy ? "OCR okunuyor..." : "Fotoğraftan OCR oku", systemImage: "text.viewfinder")
@@ -259,7 +267,7 @@ private struct MeterRowEditor: View {
                 if let data = try? await item.loadTransferable(type: Data.self),
                    let recognized = await MeterOcrExtractor.recognizeMeterReading(from: data) {
                     draftValue = recognized
-                    store.updateMeter(reportId: reportId, kind: meter.kind, value: recognized, ocrConfirmed: false)
+                    store.updateMeter(reportId: reportId, kind: meter.kind, value: recognized, subscriberNo: draftSubscriberNo, ocrConfirmed: false)
                 }
                 ocrBusy = false
                 selectedPhoto = nil

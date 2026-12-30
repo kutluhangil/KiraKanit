@@ -109,7 +109,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eve girerken evin halini kaydet, çıkarken kanıtın hazır olsun."
+            "value": "Eve girerken taşınmazın durumunu kaydet, çıkışta tarihli durum kaydın hazır olsun."
           }
         },
         "en": {
@@ -126,7 +126,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "KiraKanıt bir hukuki belge üretmez; tarihli ve değiştirilemez kayıt tutar."
+            "value": "KiraKanıt noter tasdiki veya 5070 sayılı e-imza üretmez; HMK md. 199 kapsamında takdiri delil olarak değerlendirilebilecek, SHA-256 parmak izli tarihli durum kaydı tutar."
           }
         },
         "en": {

@@ -52,6 +52,16 @@ class ReportRepository(
         return File(dir, "${media.id}.$ext").takeIf { it.exists() }
     }
 
+    fun ghostOverlayFile(moveOutReportId: String, roomName: String, stepKey: String): File? {
+        val report = _reports.firstOrNull { it.id == moveOutReportId } ?: return null
+        if (report.kind != ReportKind.MOVE_OUT) return null
+        val baseId = report.basedOnReportId ?: return null
+        val moveIn = _reports.firstOrNull { it.id == baseId } ?: return null
+        val srcRoom = moveIn.rooms.firstOrNull { it.name == roomName } ?: return null
+        val srcMedia = srcRoom.media.firstOrNull { it.stepKey == stepKey } ?: return null
+        return mediaFileFor(srcMedia)
+    }
+
     fun markMediaUploaded(reportId: String, mediaId: String, serverReceivedAtIsoUtc: String): InspectionReport? {
         val rIdx = _reports.indexOfFirst { it.id == reportId }
         if (rIdx < 0) return null
@@ -77,10 +87,10 @@ class ReportRepository(
         floorUnit: String = "",
         keyCount: Int = 2,
         parties: List<PartyMember> = emptyList(),
-        fixtures: List<String> = emptyList()
+        fixtures: List<String> = emptyList(),
+        turkeyDetails: TurkeyHandoverDetails = TurkeyHandoverDetails()
     ): InspectionReport {
-        val defaultRoomNames = listOf("Salon", "Mutfak", "Banyo", "Yatak 1", "Yatak 2", "Balkon", "Antre", "WC", "Sayaçlar")
-        val rooms = defaultRoomNames.mapIndexed { idx, name ->
+        val rooms = turkeyDetails.apartmentType.defaultRooms.mapIndexed { idx, name ->
             RoomRecord(
                 id = UUID.randomUUID().toString(),
                 name = name,
@@ -100,13 +110,26 @@ class ReportRepository(
             status = ReportStatus.DRAFT,
             parties = parties,
             rooms = rooms,
-            fixtures = fixtures,
-            keyCount = keyCount.coerceAtLeast(0)
+            fixtures = fixtures.ifEmpty { InspectionReport.defaultFixtures(turkeyDetails.furnished) },
+            keyCount = maxOf(keyCount, turkeyDetails.keys.totalCount).coerceAtLeast(0),
+            turkeyDetails = turkeyDetails
         )
         val withHash = base.copy(manifestSha256 = base.computeManifestSha256())
         _reports.add(0, withHash)
         persist()
         return withHash
+    }
+
+    fun updateTurkeyDetails(reportId: String, details: TurkeyHandoverDetails): InspectionReport? {
+        val rIdx = _reports.indexOfFirst { it.id == reportId }
+        if (rIdx < 0 || _reports[rIdx].status == ReportStatus.LOCKED) return null
+        val updated = _reports[rIdx].copy(
+            turkeyDetails = details,
+            keyCount = details.keys.totalCount.coerceAtLeast(0)
+        )
+        _reports[rIdx] = updated
+        persist()
+        return updated
     }
 
     fun addCustomRoom(reportId: String, name: String): InspectionReport? {
@@ -168,6 +191,27 @@ class ReportRepository(
         return updated to media
     }
 
+    fun deleteMedia(reportId: String, roomId: String, mediaId: String): InspectionReport? {
+        val rIdx = _reports.indexOfFirst { it.id == reportId }
+        if (rIdx < 0 || _reports[rIdx].status == ReportStatus.LOCKED) return null
+        val report = _reports[rIdx]
+        val rmIdx = report.rooms.indexOfFirst { it.id == roomId }
+        if (rmIdx < 0) return null
+
+        val room = report.rooms[rmIdx]
+        room.media.firstOrNull { it.id == mediaId }?.let { mediaFileFor(it)?.delete() }
+        val updatedRooms = report.rooms.toMutableList()
+        updatedRooms[rmIdx] = room.copy(
+            media = room.media.filterNot { it.id == mediaId },
+            damages = room.damages.filterNot { it.mediaId == mediaId }
+        )
+        val base = report.copy(rooms = updatedRooms)
+        val updated = base.copy(manifestSha256 = base.computeManifestSha256())
+        _reports[rIdx] = updated
+        persist()
+        return updated
+    }
+
     fun addDamage(
         reportId: String,
         roomId: String,
@@ -200,19 +244,57 @@ class ReportRepository(
         return updated
     }
 
+    fun deleteDamage(reportId: String, roomId: String, damageId: String): InspectionReport? {
+        val rIdx = _reports.indexOfFirst { it.id == reportId }
+        if (rIdx < 0 || _reports[rIdx].status == ReportStatus.LOCKED) return null
+        val report = _reports[rIdx]
+        val rmIdx = report.rooms.indexOfFirst { it.id == roomId }
+        if (rmIdx < 0) return null
+
+        val updatedRooms = report.rooms.toMutableList()
+        val room = updatedRooms[rmIdx]
+        updatedRooms[rmIdx] = room.copy(damages = room.damages.filterNot { it.id == damageId })
+        val updated = report.copy(rooms = updatedRooms)
+        _reports[rIdx] = updated
+        persist()
+        return updated
+    }
+
     fun updateMeter(
         reportId: String,
         kind: MeterKind,
         value: String,
-        ocrConfirmed: Boolean = true
+        ocrConfirmed: Boolean = true,
+        subscriberNo: String? = null
     ): InspectionReport? {
         val rIdx = _reports.indexOfFirst { it.id == reportId }
         if (rIdx < 0 || _reports[rIdx].status == ReportStatus.LOCKED) return null
         val report = _reports[rIdx]
         val updatedMeters = report.meters.map {
-            if (it.kind == kind) it.copy(value = value.trim(), ocrConfirmed = ocrConfirmed) else it
+            if (it.kind == kind) it.copy(
+                value = value.trim(),
+                subscriberNo = subscriberNo?.trim() ?: it.subscriberNo,
+                ocrConfirmed = ocrConfirmed
+            ) else it
         }
         val updated = report.copy(meters = updatedMeters)
+        _reports[rIdx] = updated
+        persist()
+        return updated
+    }
+
+    fun applyRemoteStatus(
+        reportId: String,
+        status: ReportStatus,
+        approvals: List<ApprovalRecord>
+    ): InspectionReport? {
+        val rIdx = _reports.indexOfFirst { it.id == reportId }
+        if (rIdx < 0) return null
+        val current = _reports[rIdx]
+        val updated = current.copy(
+            status = status,
+            approvals = if (approvals.isNotEmpty()) approvals else current.approvals
+        )
         _reports[rIdx] = updated
         persist()
         return updated
@@ -281,8 +363,12 @@ class ReportRepository(
                 }
             )
         }
+        val carriedMeters = moveIn.meters.map {
+            MeterReading(kind = it.kind, value = "", subscriberNo = it.subscriberNo, ocrConfirmed = false)
+        }
         val base = InspectionReport(
             id = UUID.randomUUID().toString(),
+            propertyId = moveIn.propertyId,
             propertyLabel = moveIn.propertyLabel,
             addressText = moveIn.addressText,
             city = moveIn.city,
@@ -293,9 +379,10 @@ class ReportRepository(
             status = ReportStatus.DRAFT,
             parties = moveIn.parties,
             rooms = copiedRooms,
-            meters = MeterKind.entries.map { MeterReading(it) },
+            meters = carriedMeters,
             fixtures = moveIn.fixtures,
-            keyCount = moveIn.keyCount
+            keyCount = moveIn.keyCount,
+            turkeyDetails = moveIn.turkeyDetails
         )
         val moveOut = base.copy(manifestSha256 = base.computeManifestSha256())
         _reports.add(0, moveOut)

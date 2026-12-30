@@ -60,6 +60,11 @@ dependencies {
     implementation(libs.androidx.window)
     implementation(libs.play.billing.ktx)
     implementation(libs.mlkit.text.recognition)
+    implementation(libs.camerax.core)
+    implementation(libs.camerax.camera2)
+    implementation(libs.camerax.lifecycle)
+    implementation(libs.camerax.view)
+    implementation(libs.zxing.core)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)

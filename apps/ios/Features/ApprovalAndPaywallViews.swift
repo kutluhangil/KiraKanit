@@ -18,7 +18,11 @@ public struct ApprovalAndVersionSheet: View {
     @State private var shareURL: String?
     @State private var shareStatusMessage: String?
     @State private var isSyncingLink = false
+    @State private var isRefreshingStatus = false
     @State private var showPaywall = false
+    @State private var keysReturnedAt = ""
+    @State private var keysReceivedBy = ""
+    @State private var tbk335Statement = ""
 
     public init(
         store: KiraKanitStore,
@@ -100,13 +104,32 @@ public struct ApprovalAndVersionSheet: View {
 
                         if let link = shareURL, let url = URL(string: link) {
                             ShareLink(item: url) {
-                                Label("Oluşturulan bağlantıyı paylaş", systemImage: "square.and.arrow.up")
+                                Label("Bağlantıyı paylaş", systemImage: "square.and.arrow.up")
+                            }
+                            ShareLink(item: CloudSyncService.buildWhatsAppShareText(report: report, shareURL: link)) {
+                                Label("WhatsApp / Mesaj özeti gönder", systemImage: "message")
                             }
                             Text(link)
                                 .font(.system(size: 11, design: .monospaced))
                                 .foregroundStyle(.secondary)
                                 .textSelection(.enabled)
                         }
+
+                        Button {
+                            Task { await refreshStatusFromServer() }
+                        } label: {
+                            HStack {
+                                Label(
+                                    isRefreshingStatus ? "Durum kontrol ediliyor..." : "Sunucudan onay durumunu yenile",
+                                    systemImage: "arrow.triangle.2.circlepath"
+                                )
+                                if isRefreshingStatus {
+                                    Spacer()
+                                    ProgressView()
+                                }
+                            }
+                        }
+                        .disabled(isRefreshingStatus)
 
                         if let msg = shareStatusMessage {
                             Text(msg)
@@ -117,6 +140,31 @@ public struct ApprovalAndVersionSheet: View {
                         Text("Karşı taraf uygulama indirmeden web üzerinden tek kullanımlık e-posta koduyla onaylar veya itiraz notu ekler.")
                             .font(KiraKanitFont.body(12.5))
                             .foregroundStyle(.secondary)
+                    }
+                }
+
+                if report.kind == .moveOut && report.status != .locked {
+                    Section("Anahtar Teslim ve TBK md. 335 Şerhi") {
+                        TextField("Anahtar teslim tarih / saati", text: $keysReturnedAt)
+                        TextField("Teslim alan kişi (Ev sahibi / yetkili)", text: $keysReceivedBy)
+                        TextField(
+                            "TBK md. 335 yazılı bildirim şerhi",
+                            text: $tbk335Statement,
+                            axis: .vertical
+                        )
+                        .lineLimit(2...4)
+                        Button("Tahliye şerhini tutanağa kaydet") {
+                            var updated = report.turkeyDetails
+                            updated.handover = MoveOutHandover(
+                                keysReturnedAt: keysReturnedAt,
+                                receivedBy: keysReceivedBy,
+                                tbk335Statement: tbk335Statement.isEmpty
+                                    ? "Taşınmaz bu tarih itibarıyla tahliye edilip anahtarlar teslim alınmıştır; TBK md. 335 uyarınca bildirilen eksikler yukarıdaki hasar listesiyle sınırlıdır."
+                                    : tbk335Statement
+                            )
+                            store.updateTurkeyDetails(reportId: report.id, details: updated)
+                            shareStatusMessage = "Anahtar teslim ve TBK md. 335 şerhi kaydedildi."
+                        }
                     }
                 }
 
@@ -193,6 +241,31 @@ public struct ApprovalAndVersionSheet: View {
             .sheet(isPresented: $showPaywall) {
                 PaywallSheet(purchaseManager: purchaseManager)
             }
+            .onAppear {
+                keysReturnedAt = report.turkeyDetails.handover.keysReturnedAt
+                keysReceivedBy = report.turkeyDetails.handover.receivedBy
+                tbk335Statement = report.turkeyDetails.handover.tbk335Statement
+            }
+        }
+    }
+
+    private func refreshStatusFromServer() async {
+        guard let session = authManager.session else {
+            shareStatusMessage = ServerClientError.notSignedIn.localizedDescription
+            return
+        }
+        isRefreshingStatus = true
+        defer { isRefreshingStatus = false }
+        do {
+            let res = try await CloudSyncService.refreshReportStatus(
+                reportId: report.id,
+                store: store,
+                session: session
+            )
+            shareStatusMessage = "Sunucu durumu senkronize edildi: \(res.status) (\(res.approvals.count) onay kaydı)."
+            if res.status == "locked" { lockBounce += 1 }
+        } catch {
+            shareStatusMessage = error.localizedDescription
         }
     }
 

@@ -9,11 +9,13 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -44,6 +46,8 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -74,8 +78,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -93,14 +99,17 @@ import dev.kutluhangil.kirakanit.core.designsystem.KiraKanitRadius
 import dev.kutluhangil.kirakanit.core.designsystem.KiraKanitSpacing
 import dev.kutluhangil.kirakanit.core.designsystem.KiraKanitTheme
 import dev.kutluhangil.kirakanit.core.designsystem.LocalKiraKanitColors
+import dev.kutluhangil.kirakanit.core.integrity.CaptureStep
+import dev.kutluhangil.kirakanit.core.integrity.NormalizedCircle
 import dev.kutluhangil.kirakanit.core.integrity.ReportKind
+import dev.kutluhangil.kirakanit.core.integrity.ReportStatus
 import dev.kutluhangil.kirakanit.data.InspectionReport
+import dev.kutluhangil.kirakanit.data.KiraKanitServerClient
 import dev.kutluhangil.kirakanit.data.MediaRecord
 import dev.kutluhangil.kirakanit.data.MediaUploadWorker
 import dev.kutluhangil.kirakanit.data.PlayBillingManager
 import dev.kutluhangil.kirakanit.data.ReportRepository
 import dev.kutluhangil.kirakanit.data.RoomRecord
-import dev.kutluhangil.kirakanit.data.KiraKanitServerClient
 import dev.kutluhangil.kirakanit.data.UploadQueueManager
 import dev.kutluhangil.kirakanit.pdf.AndroidPdfReportExporter
 import dev.kutluhangil.kirakanit.ui.ApprovalAndVersionScreen
@@ -108,6 +117,7 @@ import dev.kutluhangil.kirakanit.ui.DamageAnnotationScreen
 import dev.kutluhangil.kirakanit.ui.DamagesAndMetersScreen
 import dev.kutluhangil.kirakanit.ui.GuidedCaptureScreen
 import dev.kutluhangil.kirakanit.ui.PropertyFormScreen
+import dev.kutluhangil.kirakanit.ui.RoomDetailScreen
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.LocalDate
@@ -181,7 +191,6 @@ fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
     }
     var report by remember { mutableStateOf<InspectionReport?>(repository.reports.firstOrNull()) }
     var destinationName by rememberSaveable { mutableStateOf(AppDestination.REPORT.name) }
-    var selectedChip by rememberSaveable { mutableStateOf("Giriş") }
     var selectedRoomId by rememberSaveable {
         mutableStateOf(report?.rooms?.firstOrNull { it.name == "Mutfak" }?.id ?: report?.rooms?.firstOrNull()?.id ?: "")
     }
@@ -189,6 +198,9 @@ fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
     var showDamagesAndMeters by rememberSaveable { mutableStateOf(false) }
     var showApproval by rememberSaveable { mutableStateOf(false) }
     var showPaywallDialog by rememberSaveable { mutableStateOf(false) }
+    var showAddRoomDialog by rememberSaveable { mutableStateOf(false) }
+    var customRoomName by rememberSaveable { mutableStateOf("") }
+    var detailRoomId by rememberSaveable { mutableStateOf<String?>(null) }
     var captureRoomId by rememberSaveable { mutableStateOf<String?>(null) }
     var annotateTarget by remember { mutableStateOf<Pair<String, MediaRecord>?>(null) }
     val destination = AppDestination.valueOf(destinationName)
@@ -206,8 +218,8 @@ fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
     if (showPropertyForm) {
         PropertyFormScreen(
             onCancel = { showPropertyForm = false },
-            onCreate = { label, address, city, floorUnit, keyCount, parties ->
-                val created = repository.createPropertyReport(label, address, city, floorUnit, keyCount, parties)
+            onCreate = { label, address, city, floorUnit, keyCount, parties, fixtures, trDetails ->
+                val created = repository.createPropertyReport(label, address, city, floorUnit, keyCount, parties, fixtures, trDetails)
                 report = created
                 selectedRoomId = created.rooms.first().id
                 showPropertyForm = false
@@ -221,8 +233,8 @@ fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
     if (showDamagesAndMeters && activeReport != null) {
         DamagesAndMetersScreen(
             report = activeReport,
-            onUpdateMeter = { kind, value ->
-                repository.updateMeter(activeReport.id, kind, value, true)?.let { report = it }
+            onUpdateMeter = { kind, value, subscriberNo ->
+                repository.updateMeter(activeReport.id, kind, value, true, subscriberNo)?.let { report = it }
             },
             onClose = { showDamagesAndMeters = false }
         )
@@ -240,6 +252,15 @@ fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
                 } else {
                     cloudClient.syncAndCreateShareLink(activeReport, repository, uploadQueue, mediaDir, recipientEmail)
                 }
+            },
+            onRefreshServerStatus = {
+                val res = cloudClient.refreshReportStatus(activeReport.id, repository)
+                res.onSuccess { report = it }
+                res
+            },
+            onBuildWhatsAppText = { url -> cloudClient.buildWhatsAppShareText(activeReport, url) },
+            onSaveHandoverStatement = { details ->
+                repository.updateTurkeyDetails(activeReport.id, details)?.let { report = it }
             },
             onApproveOrDispute = { partyName, email, decision, note ->
                 repository.recordApproval(activeReport.id, partyName, decision, note, email, "127.0.0.1")?.let { report = it }
@@ -270,11 +291,59 @@ fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
         return
     }
 
+    fun tryOpenCapture(room: RoomRecord) {
+        val cur = activeReport ?: return
+        val isDemo = cur.id == "demo-kadikoy-giris"
+        if (!isDemo && !room.isCompleted && !entitlement.isFreeRoomCaptureAllowed(cur.completedRoomCount)) {
+            showPaywallDialog = true
+            return
+        }
+        selectedRoomId = room.id
+        captureRoomId = room.id
+    }
+
+    fun openRoom(room: RoomRecord) {
+        selectedRoomId = room.id
+        if (room.isCompleted) {
+            detailRoomId = room.id
+        } else {
+            tryOpenCapture(room)
+        }
+    }
+
+    val activeDetailRoom = detailRoomId?.let { id -> activeReport?.rooms?.firstOrNull { it.id == id } }
+    if (activeDetailRoom != null && activeReport != null) {
+        RoomDetailScreen(
+            room = activeDetailRoom,
+            isLocked = activeReport.status == ReportStatus.LOCKED,
+            mediaDir = mediaDir,
+            onClose = { detailRoomId = null },
+            onStartCapture = {
+                detailRoomId = null
+                tryOpenCapture(activeDetailRoom)
+            },
+            onAnnotateMedia = { media ->
+                detailRoomId = null
+                annotateTarget = activeDetailRoom.id to media
+            },
+            onDeleteMedia = { mediaId ->
+                repository.deleteMedia(activeReport.id, activeDetailRoom.id, mediaId)?.let { report = it }
+            },
+            onDeleteDamage = { damageId ->
+                repository.deleteDamage(activeReport.id, activeDetailRoom.id, damageId)?.let { report = it }
+            }
+        )
+        return
+    }
+
     val activeCaptureRoom = captureRoomId?.let { id -> activeReport?.rooms?.firstOrNull { it.id == id } }
     if (activeCaptureRoom != null && activeReport != null) {
         GuidedCaptureScreen(
             room = activeCaptureRoom,
             tabletopMode = isTabletopPosture,
+            ghostFileForStep = { stepKey ->
+                repository.ghostOverlayFile(activeReport.id, activeCaptureRoom.name, stepKey)
+            },
             onClose = { captureRoomId = null },
             onCaptureStep = { stepKey, rawBytes, kind ->
                 repository.addCapturedMedia(activeReport.id, activeCaptureRoom.id, stepKey, rawBytes, kind)?.let { (updated, media) ->
@@ -291,15 +360,29 @@ fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
         return
     }
 
-    fun tryOpenCapture(room: RoomRecord) {
+    fun switchKindChip(kindLabel: String) {
         val cur = activeReport ?: return
-        val isDemo = cur.id == "demo-kadikoy-giris"
-        if (!isDemo && !room.isCompleted && !entitlement.isFreeRoomCaptureAllowed(cur.completedRoomCount)) {
-            showPaywallDialog = true
-            return
+        if (kindLabel == "Giriş") {
+            val moveIn = cur.basedOnReportId?.let { bid -> repository.reports.firstOrNull { it.id == bid } }
+                ?: repository.reports.firstOrNull { it.propertyId == cur.propertyId && it.kind == ReportKind.MOVE_IN }
+            if (moveIn != null) {
+                report = moveIn
+                selectedRoomId = moveIn.rooms.firstOrNull()?.id ?: ""
+            }
+        } else if (kindLabel == "Çıkış") {
+            val existingOut = repository.reports.firstOrNull {
+                it.kind == ReportKind.MOVE_OUT && (it.basedOnReportId == cur.id || it.propertyId == cur.propertyId)
+            }
+            if (existingOut != null) {
+                report = existingOut
+                selectedRoomId = existingOut.rooms.firstOrNull()?.id ?: ""
+            } else if (cur.kind == ReportKind.MOVE_IN) {
+                repository.createMoveOutReport(cur.id)?.let {
+                    report = it
+                    selectedRoomId = it.rooms.firstOrNull()?.id ?: ""
+                }
+            }
         }
-        selectedRoomId = room.id
-        captureRoomId = room.id
     }
 
     BoxWithConstraints(
@@ -331,10 +414,15 @@ fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
                     Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                         ReportOverviewContent(
                             report = activeReport,
-                            selectedChip = selectedChip,
-                            onSelectChip = { selectedChip = it },
-                            onSelectRoom = { selectedRoomId = it.id },
+                            allReports = repository.reports,
+                            onSelectReport = { selected ->
+                                report = selected
+                                selectedRoomId = selected.rooms.firstOrNull()?.id ?: ""
+                            },
+                            onSelectKindChip = { switchKindChip(it) },
+                            onSelectRoom = { openRoom(it) },
                             onAddProperty = { showPropertyForm = true },
+                            onAddCustomRoom = { showAddRoomDialog = true },
                             onOpenApproval = { showApproval = true },
                             onOpenDamagesAndMeters = { showDamagesAndMeters = true }
                         )
@@ -352,6 +440,7 @@ fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
                             moveOutRoom = moveOutReport?.rooms?.firstOrNull { it.name == selectedRoom.name },
                             mediaDir = mediaDir,
                             isExpanded = true,
+                            onSelectRoom = { selectedRoomId = it.id },
                             onStartMoveOut = {
                                 repository.createMoveOutReport(activeReport.id)?.let { report = it }
                             }
@@ -391,18 +480,34 @@ fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
             ) { innerPadding ->
                 Box(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
                     when (destination) {
-                        AppDestination.REPORT, AppDestination.ROOMS -> {
+                        AppDestination.REPORT -> {
                             if (activeReport == null) {
                                 EmptyReportsPane(onCreateNew = { showPropertyForm = true })
                             } else {
                                 ReportOverviewContent(
                                     report = activeReport,
-                                    selectedChip = selectedChip,
-                                    onSelectChip = { selectedChip = it },
-                                    onSelectRoom = { tryOpenCapture(it) },
+                                    allReports = repository.reports,
+                                    onSelectReport = { selected ->
+                                        report = selected
+                                        selectedRoomId = selected.rooms.firstOrNull()?.id ?: ""
+                                    },
+                                    onSelectKindChip = { switchKindChip(it) },
+                                    onSelectRoom = { openRoom(it) },
                                     onAddProperty = { showPropertyForm = true },
+                                    onAddCustomRoom = { showAddRoomDialog = true },
                                     onOpenApproval = { showApproval = true },
                                     onOpenDamagesAndMeters = { showDamagesAndMeters = true }
+                                )
+                            }
+                        }
+                        AppDestination.ROOMS -> {
+                            if (activeReport == null) {
+                                EmptyReportsPane(onCreateNew = { showPropertyForm = true })
+                            } else {
+                                RoomsDirectoryPane(
+                                    report = activeReport,
+                                    onSelectRoom = { openRoom(it) },
+                                    onAddCustomRoom = { showAddRoomDialog = true }
                                 )
                             }
                         }
@@ -415,7 +520,7 @@ fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
                                     ?: if (activeReport.kind == ReportKind.MOVE_IN) activeReport else null
                                 val moveOutReport = if (activeReport.kind == ReportKind.MOVE_OUT) activeReport
                                     else repository.reports.firstOrNull { it.kind == ReportKind.MOVE_OUT && it.basedOnReportId == activeReport.id }
-                                Box(modifier = Modifier.padding(KiraKanitSpacing.md)) {
+                                Box(modifier = Modifier.padding(KiraKanitSpacing.md).verticalScroll(rememberScrollState())) {
                                     ComparisonDetailCard(
                                         report = activeReport,
                                         room = selectedRoom,
@@ -423,6 +528,7 @@ fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
                                         moveOutRoom = moveOutReport?.rooms?.firstOrNull { it.name == selectedRoom.name },
                                         mediaDir = mediaDir,
                                         isExpanded = false,
+                                        onSelectRoom = { selectedRoomId = it.id },
                                         onStartMoveOut = {
                                             repository.createMoveOutReport(activeReport.id)?.let { report = it }
                                         }
@@ -467,6 +573,32 @@ fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
         }
     }
 
+    if (showAddRoomDialog && activeReport != null) {
+        AlertDialog(
+            onDismissRequest = { showAddRoomDialog = false },
+            title = { Text("Özel oda ekle") },
+            text = {
+                OutlinedTextField(
+                    value = customRoomName,
+                    onValueChange = { customRoomName = it },
+                    label = { Text("Oda adı (ör. Kiler / Giyinme)") }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        repository.addCustomRoom(activeReport.id, customRoomName)?.let { report = it }
+                        customRoomName = ""
+                        showAddRoomDialog = false
+                    }
+                ) { Text("Ekle") }
+            },
+            dismissButton = {
+                TextButton(onClick = { customRoomName = ""; showAddRoomDialog = false }) { Text("Vazgeç") }
+            }
+        )
+    }
+
     if (showPaywallDialog) {
         val pack = billingProducts.firstOrNull()
         AlertDialog(
@@ -497,13 +629,66 @@ fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
                 ) { Text(if (pack != null) "Satın Al" else "Tamam") }
             },
             dismissButton = {
-                TextButton(
-                    onClick = {
-                        billingManager.restorePurchases()
-                    }
-                ) { Text("Satın alımları geri yükle") }
+                TextButton(onClick = { billingManager.restorePurchases() }) { Text("Satın alımları geri yükle") }
             }
         )
+    }
+}
+
+@Composable
+private fun RoomsDirectoryPane(
+    report: InspectionReport,
+    onSelectRoom: (RoomRecord) -> Unit,
+    onAddCustomRoom: () -> Unit
+) {
+    val ext = LocalKiraKanitColors.current
+    LazyColumn(
+        contentPadding = PaddingValues(KiraKanitSpacing.lg),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text("ODALAR · ${report.propertyLabel.uppercase()}", style = MaterialTheme.typography.labelLarge, color = ext.muted)
+                    Text("${report.completedRoomCount}/${report.totalRoomCount} tamamlandı", style = MaterialTheme.typography.headlineSmall)
+                }
+                OutlinedButton(onClick = onAddCustomRoom) { Text("+ Oda ekle") }
+            }
+        }
+        items(report.rooms.size) { idx ->
+            val room = report.rooms[idx]
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth().clickable { onSelectRoom(room) }
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(room.name, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            if (room.isCompleted) "${room.photoCount} fotoğraf · ${room.noteCount} hasar notu"
+                            else "Henüz çekilmedi · çekime başlamak için dokunun",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ext.muted
+                        )
+                    }
+                    Text(
+                        if (!room.isCompleted) "Eksik" else if (room.noteCount > 0) "${room.noteCount} not" else "Tamam",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (room.isCompleted && room.noteCount == 0) MaterialTheme.colorScheme.primary else ext.pendingText
+                    )
+                }
+            }
+        }
+        item { Spacer(Modifier.height(72.dp)) }
     }
 }
 
@@ -559,16 +744,20 @@ private fun EmptyReportsPane(onCreateNew: () -> Unit) {
 @Composable
 private fun ReportOverviewContent(
     report: InspectionReport,
-    selectedChip: String,
-    onSelectChip: (String) -> Unit,
+    allReports: List<InspectionReport>,
+    onSelectReport: (InspectionReport) -> Unit,
+    onSelectKindChip: (String) -> Unit,
     onSelectRoom: (RoomRecord) -> Unit,
     onAddProperty: () -> Unit,
+    onAddCustomRoom: () -> Unit,
     onOpenApproval: () -> Unit,
     onOpenDamagesAndMeters: () -> Unit
 ) {
     val ext = LocalKiraKanitColors.current
+    var showReportPicker by remember { mutableStateOf(false) }
     val missingNames = report.rooms.filter { !it.isCompleted }.map { it.name }
     val missingText = if (missingNames.isEmpty()) "Tüm alanlar tamamlandı" else "${missingNames.joinToString(" ve ")} kaldı"
+    val selectedKindLabel = if (report.kind == ReportKind.MOVE_OUT) "Çıkış" else "Giriş"
 
     LazyColumn(
         contentPadding = PaddingValues(horizontal = KiraKanitSpacing.md, vertical = KiraKanitSpacing.md),
@@ -580,9 +769,28 @@ private fun ReportOverviewContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text("TUTANAKLARIM", style = MaterialTheme.typography.labelLarge, color = ext.muted)
-                    Text("KiraKanıt", style = MaterialTheme.typography.displayLarge, color = MaterialTheme.colorScheme.onBackground)
+                Box {
+                    Column(
+                        modifier = Modifier.clickable(enabled = allReports.size > 1) { showReportPicker = true }
+                    ) {
+                        Text(
+                            if (allReports.size > 1) "TUTANAKLARIM (${allReports.size}) ▾" else "TUTANAKLARIM",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = ext.muted
+                        )
+                        Text(report.propertyLabel, style = MaterialTheme.typography.displayLarge, color = MaterialTheme.colorScheme.onBackground)
+                    }
+                    DropdownMenu(expanded = showReportPicker, onDismissRequest = { showReportPicker = false }) {
+                        allReports.forEach { item ->
+                            DropdownMenuItem(
+                                text = { Text("${item.propertyLabel} · ${item.kind.labelTr} v${item.version}") },
+                                onClick = {
+                                    onSelectReport(item)
+                                    showReportPicker = false
+                                }
+                            )
+                        }
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     IconButton(
@@ -604,7 +812,7 @@ private fun ReportOverviewContent(
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Giriş", "Çıkış", "Hasar & Sayaç").forEach { label ->
-                    val selected = selectedChip == label
+                    val selected = selectedKindLabel == label
                     val shape = RoundedCornerShape(if (selected) KiraKanitRadius.chip else 10.dp)
                     Box(
                         modifier = Modifier
@@ -612,7 +820,7 @@ private fun ReportOverviewContent(
                             .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background)
                             .then(if (!selected) Modifier.border(1.dp, MaterialTheme.colorScheme.outline, shape) else Modifier)
                             .clickable {
-                                if (label == "Hasar & Sayaç") onOpenDamagesAndMeters() else onSelectChip(label)
+                                if (label == "Hasar & Sayaç") onOpenDamagesAndMeters() else onSelectKindChip(label)
                             }
                             .padding(horizontal = 16.dp, vertical = 10.dp)
                     ) {
@@ -636,7 +844,7 @@ private fun ReportOverviewContent(
                     modifier = Modifier.fillMaxWidth().padding(KiraKanitSpacing.xl),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("${report.kind.labelTr} · ${report.dateDisplay}", style = MaterialTheme.typography.labelLarge)
+                    Text("${report.kind.labelTr} · v${report.version} · ${report.dateDisplay}", style = MaterialTheme.typography.labelLarge)
                     Text("${report.completedRoomCount} / ${report.totalRoomCount}", style = MaterialTheme.typography.headlineLarge)
                     LinearProgressIndicator(
                         progress = { report.completedRoomCount.toFloat() / report.totalRoomCount.coerceAtLeast(1) },
@@ -644,12 +852,23 @@ private fun ReportOverviewContent(
                         color = MaterialTheme.colorScheme.primary,
                         trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.15f)
                     )
-                    Text(missingText, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "$missingText · ${report.turkeyDetails.apartmentType.labelTr} · ${report.turkeyDetails.paintCondition.labelTr}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             }
         }
 
         item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Odalar", style = MaterialTheme.typography.titleLarge)
+                TextButton(onClick = onAddCustomRoom) { Text("+ Oda ekle") }
+            }
             Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(KiraKanitRadius.hero)) {
                 Column(modifier = Modifier.padding(horizontal = KiraKanitSpacing.lg, vertical = 4.dp)) {
                     report.rooms.forEachIndexed { idx, room ->
@@ -697,13 +916,19 @@ private fun ComparisonDetailCard(
     moveOutRoom: RoomRecord?,
     mediaDir: File,
     isExpanded: Boolean,
+    onSelectRoom: (RoomRecord) -> Unit,
     onStartMoveOut: () -> Unit
 ) {
     val ext = LocalKiraKanitColors.current
     val haptics = LocalHapticFeedback.current
     var splitRatio by remember { mutableFloatStateOf(0.5f) }
-    val moveInMedia = moveInRoom?.media?.firstOrNull()
-    val moveOutMedia = moveOutRoom?.media?.firstOrNull()
+    var selectedStepKey by remember { mutableStateOf(CaptureStep.standardSteps.first().key) }
+
+    val moveInMedia = moveInRoom?.media?.firstOrNull { it.stepKey == selectedStepKey } ?: moveInRoom?.media?.firstOrNull()
+    val moveOutMedia = moveOutRoom?.media?.firstOrNull { it.stepKey == selectedStepKey } ?: moveOutRoom?.media?.firstOrNull()
+    val moveInCircles = moveInMedia?.let { m -> moveInRoom?.damages?.filter { it.mediaId == m.id }?.map { it.circle } }.orEmpty()
+    val moveOutCircles = moveOutMedia?.let { m -> moveOutRoom?.damages?.filter { it.mediaId == m.id }?.map { it.circle } }.orEmpty()
+
     val moveInBmp = remember(moveInMedia?.id) {
         moveInMedia?.let { File(mediaDir, "${it.id}.jpg").takeIf { f -> f.exists() }?.let { f -> runCatching { BitmapFactory.decodeFile(f.absolutePath) }.getOrNull() } }
     }
@@ -726,26 +951,65 @@ private fun ComparisonDetailCard(
                     TextButton(onClick = onStartMoveOut) { Text("Çıkış başlat") }
                 }
             }
+
+            // Room selector pills
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                report.rooms.forEach { rm ->
+                    val selected = rm.id == room.id
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (selected) MaterialTheme.colorScheme.primary else ext.surfaceSubtle)
+                            .clickable { onSelectRoom(rm) }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text(rm.name, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+
+            // Step selector pills
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                CaptureStep.standardSteps.forEach { step ->
+                    val selected = step.key == selectedStepKey
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background)
+                            .clickable { selectedStepKey = step.key }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text(step.titleTr, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+
             Text(room.damages.firstOrNull()?.note ?: "Tezgâh, sol köşe", style = MaterialTheme.typography.headlineSmall)
 
             if (isExpanded) {
-                // Fold unfolded: 28dp center crease clearance
                 Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                     PhotoSlot(
                         label = "Giriş fotoğrafı",
                         caption = moveInMedia?.let { "Giriş · #${it.sha256.take(10)}" } ?: "Giriş · Yok",
                         bitmap = moveInBmp,
+                        circles = moveInCircles,
                         modifier = Modifier.weight(1f)
                     )
                     PhotoSlot(
                         label = "Çıkış fotoğrafı",
                         caption = moveOutMedia?.let { "Çıkış · #${it.sha256.take(10)}" } ?: "Çıkış · Henüz çekilmedi",
                         bitmap = moveOutBmp,
+                        circles = moveOutCircles,
                         modifier = Modifier.weight(1f)
                     )
                 }
             } else {
-                // Compact screen: interactive drag divider slider with haptics
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -793,6 +1057,14 @@ private fun ComparisonDetailCard(
                             Text("Giriş (%${(splitRatio * 100).toInt()})", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onPrimaryContainer)
                         }
                     }
+                    if (moveInCircles.isNotEmpty() || moveOutCircles.isNotEmpty()) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            (moveInCircles + moveOutCircles).forEach { c ->
+                                val (cx, cy, r) = c.project(size.width.toDouble(), size.height.toDouble())
+                                drawCircle(color = ext.pendingDot, radius = r.toFloat(), center = Offset(cx.toFloat(), cy.toFloat()), style = Stroke(width = 4f))
+                            }
+                        }
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
@@ -836,7 +1108,7 @@ private fun ComparisonDetailCard(
                     .padding(KiraKanitSpacing.sm)
             ) {
                 Text(
-                    text = "Her fotoğrafın parmak izi (SHA-256) ve sunucu saati tutanağa yazılır. İki tarafın onayı PDF'in son sayfasında.",
+                    text = "Her fotoğrafın SHA-256 parmak izi ve sunucu alış zaman kaydı tutanağa yazılır. İki tarafın onayı ve doğrulama QR kodu PDF'te yer alır.",
                     style = MaterialTheme.typography.bodySmall,
                     color = ext.muted
                 )
@@ -850,6 +1122,7 @@ private fun PhotoSlot(
     label: String,
     caption: String,
     bitmap: android.graphics.Bitmap?,
+    circles: List<NormalizedCircle> = emptyList(),
     modifier: Modifier = Modifier
 ) {
     val ext = LocalKiraKanitColors.current
@@ -867,6 +1140,15 @@ private fun PhotoSlot(
                 )
             } else {
                 Text(label, style = MaterialTheme.typography.bodySmall, color = ext.muted)
+            }
+            if (circles.isNotEmpty()) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    circles.forEach { c ->
+                        val (cx, cy, r) = c.project(size.width.toDouble(), size.height.toDouble())
+                        drawCircle(color = ext.pendingDot.copy(alpha = 0.20f), radius = r.toFloat(), center = Offset(cx.toFloat(), cy.toFloat()))
+                        drawCircle(color = ext.pendingDot, radius = r.toFloat(), center = Offset(cx.toFloat(), cy.toFloat()), style = Stroke(width = 4f))
+                    }
+                }
             }
         }
         Text(caption, style = MaterialTheme.typography.bodySmall, color = ext.muted)

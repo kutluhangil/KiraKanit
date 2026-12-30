@@ -7,8 +7,8 @@
     <string name="tab_rooms">Odalar</string>
     <string name="tab_compare">Karşılaştır</string>
     <string name="tab_settings">Ayarlar</string>
-    <string name="onboarding_headline">Eve girerken evin halini kaydet, çıkarken kanıtın hazır olsun.</string>
-    <string name="onboarding_disclaimer">KiraKanıt bir hukuki belge üretmez; tarihli ve değiştirilemez kayıt tutar.</string>
+    <string name="onboarding_headline">Eve girerken taşınmazın durumunu kaydet, çıkışta tarihli durum kaydın hazır olsun.</string>
+    <string name="onboarding_disclaimer">KiraKanıt noter tasdiki veya 5070 sayılı e-imza üretmez; HMK md. 199 kapsamında takdiri delil olarak değerlendirilebilecek, SHA-256 parmak izli tarihli durum kaydı tutar.</string>
     <string name="onboarding_cta">Giriş tutanağı başlat</string>
     <string name="onboarding_skip_demo">Örnek tutanağı incele</string>
     <string name="report_kind_move_in">Giriş tutanağı</string>

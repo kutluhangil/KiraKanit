@@ -177,8 +177,51 @@ class KiraKanitServerClient(context: Context) {
                         .put("id", "${latest.id}-${m.kind.wireValue}")
                         .put("kind", m.kind.wireValue)
                         .put("value", m.value)
+                        .put("subscriber_no", m.subscriberNo)
                 )
             }
+
+            val tr = latest.turkeyDetails
+            val trJson = JSONObject()
+                .put("apartmentType", tr.apartmentType.labelTr)
+                .put("furnished", tr.furnished)
+                .put("paintCondition", tr.paintCondition.labelTr)
+                .put("paintNote", tr.paintNote)
+                .put(
+                    "keys",
+                    JSONObject()
+                        .put("doorKeys", tr.keys.doorKeys)
+                        .put("lockChanged", tr.keys.lockChanged)
+                        .put("buildingTags", tr.keys.buildingTags)
+                        .put("garageRemotes", tr.keys.garageRemotes)
+                        .put("mailboxKeys", tr.keys.mailboxKeys)
+                        .put("siteCards", tr.keys.siteCards)
+                )
+                .put(
+                    "deposit",
+                    JSONObject()
+                        .put("amount", tr.deposit.amount)
+                        .put("currency", tr.deposit.currency)
+                        .put("paymentMethod", tr.deposit.paymentMethod)
+                        .put("refundNote", tr.deposit.refundNote)
+                )
+                .put("duesCleared", tr.duesCleared)
+                .put("duesNote", tr.duesNote)
+                .put(
+                    "systems",
+                    JSONObject()
+                        .put("combiStatus", tr.systems.combiStatus)
+                        .put("dampnessStatus", tr.systems.dampnessStatus)
+                        .put("windowsStatus", tr.systems.windowsStatus)
+                        .put("plumbingStatus", tr.systems.plumbingStatus)
+                )
+                .put(
+                    "handover",
+                    JSONObject()
+                        .put("keysReturnedAt", tr.handover.keysReturnedAt)
+                        .put("receivedBy", tr.handover.receivedBy)
+                        .put("tbk335Statement", tr.handover.tbk335Statement)
+                )
 
             val reportObj = JSONObject()
                 .put("id", latest.id)
@@ -188,6 +231,7 @@ class KiraKanitServerClient(context: Context) {
                 .put("manifest_sha256", manifest)
                 .put("key_count", latest.keyCount)
                 .put("fixtures", JSONArray(latest.fixtures))
+                .put("tr_details", trJson)
             latest.basedOnReportId?.let { reportObj.put("based_on", it) }
 
             val syncBody = JSONObject()
@@ -216,6 +260,65 @@ class KiraKanitServerClient(context: Context) {
             }
             val resp = JSONObject(postJson("$baseUrl/api/v1/reports/share", shareBody.toString(), session.accessToken))
             resp.getString("share_url")
+        }
+    }
+
+    suspend fun refreshReportStatus(
+        reportId: String,
+        repository: ReportRepository
+    ): Result<InspectionReport> = withContext(Dispatchers.IO) {
+        val session = currentSession()
+            ?: return@withContext Result.failure(IllegalStateException("Durumu yenilemek için Ayarlar'dan giriş yapın."))
+        runCatching {
+            val conn = (URL("$baseUrl/api/v1/reports/$reportId/status").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 15_000
+                readTimeout = 30_000
+                setRequestProperty("Authorization", "Bearer ${session.accessToken}")
+            }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            conn.disconnect()
+            if (code !in 200..299) {
+                val msg = runCatching { JSONObject(text).optString("error", text) }.getOrDefault(text)
+                error("Sunucu hatası ($code): $msg")
+            }
+            val json = JSONObject(text)
+            val statusWire = json.optString("status", "sent")
+            val mappedStatus = dev.kutluhangil.kirakanit.core.integrity.ReportStatus.entries
+                .firstOrNull { it.wireValue == statusWire }
+                ?: dev.kutluhangil.kirakanit.core.integrity.ReportStatus.SENT
+            val appArr = json.optJSONArray("approvals") ?: JSONArray()
+            val approvals = buildList {
+                for (i in 0 until appArr.length()) {
+                    val o = appArr.getJSONObject(i)
+                    add(
+                        ApprovalRecord(
+                            id = o.optString("id", UUID.randomUUID().toString()),
+                            partyName = o.optString("verified_email", "Karşı Taraf"),
+                            decision = o.optString("decision", "approved"),
+                            note = o.optString("note", "").ifBlank { null },
+                            verifiedEmail = o.optString("verified_email", ""),
+                            ipPrefix = o.optString("ip_prefix", "unknown"),
+                            manifestSha256 = o.optString("manifest_sha256", ""),
+                            decidedAtIsoUtc = o.optString("decided_at", "")
+                        )
+                    )
+                }
+            }
+            repository.applyRemoteStatus(reportId, mappedStatus, approvals)
+                ?: error("Yerel tutanak bulunamadı.")
+        }
+    }
+
+    fun buildWhatsAppShareText(report: InspectionReport, shareUrl: String): String {
+        val shortHash = report.manifestSha256.take(12)
+        return buildString {
+            appendLine("KiraKanıt · ${report.kind.labelTr} (v${report.version})")
+            appendLine("Mülk: ${report.propertyLabel} (${report.city})")
+            appendLine("Parmak izi: #$shortHash")
+            append("Uygulama indirmeden inceleyip onaylamak için: $shareUrl")
         }
     }
 

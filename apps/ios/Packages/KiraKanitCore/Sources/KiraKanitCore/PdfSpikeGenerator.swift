@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreImage
 import CoreText
 import Foundation
 import ImageIO
@@ -11,6 +12,7 @@ public struct PdfReportPhotoInput: Sendable {
     public let sha256Prefix: String
     public let jpegData: Data
     public let damageNotes: [String]
+    public let damageCircles: [NormalizedCircle]
 
     public init(
         roomName: String,
@@ -18,7 +20,8 @@ public struct PdfReportPhotoInput: Sendable {
         capturedAtDisplay: String,
         sha256Prefix: String,
         jpegData: Data,
-        damageNotes: [String] = []
+        damageNotes: [String] = [],
+        damageCircles: [NormalizedCircle] = []
     ) {
         self.roomName = roomName
         self.stepLabel = stepLabel
@@ -26,6 +29,7 @@ public struct PdfReportPhotoInput: Sendable {
         self.sha256Prefix = sha256Prefix
         self.jpegData = jpegData
         self.damageNotes = damageNotes
+        self.damageCircles = damageCircles
     }
 }
 
@@ -42,6 +46,8 @@ public struct PdfReportInput: Sendable {
     public let manifestSha256: String
     public let approvalSummary: String
     public let clockDriftNote: String?
+    public let trSummaryLines: [String]
+    public let verificationUrl: String?
     public let photos: [PdfReportPhotoInput]
 
     public init(
@@ -57,6 +63,8 @@ public struct PdfReportInput: Sendable {
         manifestSha256: String,
         approvalSummary: String,
         clockDriftNote: String? = nil,
+        trSummaryLines: [String] = [],
+        verificationUrl: String? = nil,
         photos: [PdfReportPhotoInput]
     ) {
         self.propertyLabel = propertyLabel
@@ -71,6 +79,8 @@ public struct PdfReportInput: Sendable {
         self.manifestSha256 = manifestSha256
         self.approvalSummary = approvalSummary
         self.clockDriftNote = clockDriftNote
+        self.trSummaryLines = trSummaryLines
+        self.verificationUrl = verificationUrl
         self.photos = photos
     }
 }
@@ -99,38 +109,65 @@ public enum PdfReportGenerator {
         let ink = CGColor(srgbRed: 0.0588, green: 0.1059, blue: 0.1765, alpha: 1.0)
         let muted = CGColor(srgbRed: 0.3333, green: 0.3843, blue: 0.4549, alpha: 1.0)
         let pending = CGColor(srgbRed: 0.5412, green: 0.2941, blue: 0.0, alpha: 1.0)
+        let pendingDot = CGColor(srgbRed: 0.7686, green: 0.4157, blue: 0.0, alpha: 1.0)
+        let pendingFill = CGColor(srgbRed: 0.7686, green: 0.4157, blue: 0.0, alpha: 0.20)
         let surfaceBg = CGColor(srgbRed: 0.9569, green: 0.9647, blue: 0.9765, alpha: 1.0)
 
         // Page 1: Cover & Metadata
         ctx.beginPDFPage(nil)
-        drawText(ctx, "KiraKanıt", x: 44, y: a4Height - 72, size: 28, bold: true, color: navy)
-        drawText(ctx, "\(input.kind.labelTR) · Sürüm \(input.version)", x: 44, y: a4Height - 98, size: 13, bold: true, color: muted)
-        drawText(ctx, input.propertyLabel, x: 44, y: a4Height - 134, size: 20, bold: true, color: ink)
-        drawText(ctx, "Adres: \(input.addressText)", x: 44, y: a4Height - 158, size: 11, bold: false, color: ink)
-        drawText(ctx, "Tarih: \(input.dateDisplay) · Anahtar adedi: \(input.keyCount)", x: 44, y: a4Height - 176, size: 11, bold: false, color: muted)
+        drawText(ctx, "KiraKanıt", x: 44, y: a4Height - 68, size: 28, bold: true, color: navy, serif: true)
+        drawText(ctx, "\(input.kind.labelTR) · Sürüm \(input.version)", x: 44, y: a4Height - 92, size: 12.5, bold: true, color: muted)
+        drawText(ctx, input.propertyLabel, x: 44, y: a4Height - 126, size: 20, bold: true, color: ink, serif: true)
+        drawText(ctx, "Adres: \(input.addressText)", x: 44, y: a4Height - 148, size: 10.5, bold: false, color: ink)
+        drawText(ctx, "Tarih: \(input.dateDisplay) · Toplam anahtar: \(input.keyCount)", x: 44, y: a4Height - 165, size: 10.5, bold: false, color: muted)
 
-        var cursorY = a4Height - 214
-        drawText(ctx, "Taraflar", x: 44, y: cursorY, size: 13, bold: true, color: navy)
-        cursorY -= 18
-        for party in input.partiesSummary {
-            drawText(ctx, "• \(party)", x: 52, y: cursorY, size: 10.5, bold: false, color: ink)
-            cursorY -= 16
+        // Verification QR on cover top-right
+        if let verifyUrl = input.verificationUrl, let qrImage = makeQRCodeImage(from: verifyUrl) {
+            let qrRect = CGRect(x: a4Width - 124, y: a4Height - 134, width: 80, height: 80)
+            ctx.saveGState()
+            ctx.interpolationQuality = .none
+            ctx.draw(qrImage, in: qrRect)
+            ctx.restoreGState()
+            drawText(ctx, "Doğrulama QR", x: a4Width - 118, y: a4Height - 146, size: 8, bold: true, color: muted)
         }
 
-        cursorY -= 12
-        drawText(ctx, "Sayaç Endeksleri", x: 44, y: cursorY, size: 13, bold: true, color: navy)
-        cursorY -= 18
-        for meter in input.metersSummary {
-            drawText(ctx, "• \(meter)", x: 52, y: cursorY, size: 10.5, bold: false, color: ink)
-            cursorY -= 16
+        var cursorY = a4Height - 196
+        drawText(ctx, "Taraflar", x: 44, y: cursorY, size: 12.5, bold: true, color: navy)
+        cursorY -= 16
+        for party in input.partiesSummary.prefix(4) {
+            drawText(ctx, "• \(party)", x: 52, y: cursorY, size: 10, bold: false, color: ink)
+            cursorY -= 14
         }
 
-        cursorY -= 12
-        drawText(ctx, "Demirbaşlar", x: 44, y: cursorY, size: 13, bold: true, color: navy)
-        cursorY -= 18
-        for fixture in input.fixturesSummary {
-            drawText(ctx, "• \(fixture)", x: 52, y: cursorY, size: 10.5, bold: false, color: ink)
+        if !input.trSummaryLines.isEmpty {
+            cursorY -= 8
+            drawText(ctx, "Teslim, Boya, Anahtar ve Depozito Özeti", x: 44, y: cursorY, size: 12.5, bold: true, color: navy)
             cursorY -= 16
+            for line in input.trSummaryLines.prefix(7) {
+                if cursorY < 260 { break }
+                drawText(ctx, "• \(line)", x: 52, y: cursorY, size: 9.5, bold: false, color: ink)
+                cursorY -= 14
+            }
+        }
+
+        cursorY -= 8
+        drawText(ctx, "Sayaç Endeksleri ve Tesisatlar", x: 44, y: cursorY, size: 12.5, bold: true, color: navy)
+        cursorY -= 16
+        for meter in input.metersSummary.prefix(4) {
+            if cursorY < 195 { break }
+            drawText(ctx, "• \(meter)", x: 52, y: cursorY, size: 9.5, bold: false, color: ink)
+            cursorY -= 14
+        }
+
+        if !input.fixturesSummary.isEmpty && cursorY > 185 {
+            cursorY -= 8
+            drawText(ctx, "Demirbaşlar", x: 44, y: cursorY, size: 12.5, bold: true, color: navy)
+            cursorY -= 16
+            for fixture in input.fixturesSummary.prefix(5) {
+                if cursorY < 162 { break }
+                drawText(ctx, "• \(fixture)", x: 52, y: cursorY, size: 9.5, bold: false, color: ink)
+                cursorY -= 14
+            }
         }
 
         // Legal boundary box
@@ -143,7 +180,7 @@ public enum PdfReportGenerator {
         drawText(ctx, "Manifest SHA-256: \(input.manifestSha256)", x: 56, y: 66, size: 8, bold: false, color: ink)
         ctx.endPDFPage()
 
-        // Photo pages: 6 photos per page (2 cols x 3 rows) to keep 150 photos at 25 pages
+        // Photo pages: 6 photos per page (2 cols x 3 rows)
         let photosPerPage = 6
         let colWidth: CGFloat = 246
         let cellHeight: CGFloat = 224
@@ -179,6 +216,25 @@ public enum PdfReportGenerator {
                     ctx.fill(imgRect)
                 }
 
+                // Draw normalized damage circles directly over the photo (flipped Y for CoreGraphics)
+                if !item.damageCircles.isEmpty {
+                    ctx.saveGState()
+                    ctx.clip(to: imgRect)
+                    for circle in item.damageCircles {
+                        let proj = circle.project(width: Double(imgRect.width), height: Double(imgRect.height))
+                        let cx = imgRect.minX + CGFloat(proj.x)
+                        let cy = imgRect.maxY - CGFloat(proj.y)
+                        let r = CGFloat(proj.r)
+                        let circleRect = CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)
+                        ctx.setFillColor(pendingFill)
+                        ctx.fillEllipse(in: circleRect)
+                        ctx.setStrokeColor(pendingDot)
+                        ctx.setLineWidth(2.2)
+                        ctx.strokeEllipse(in: circleRect)
+                    }
+                    ctx.restoreGState()
+                }
+
                 drawText(ctx, "\(item.roomName) · \(item.stepLabel)", x: x, y: imgRect.minY - 14, size: 9.5, bold: true, color: ink)
                 drawText(ctx, "\(item.capturedAtDisplay) · #\(item.sha256Prefix)", x: x, y: imgRect.minY - 27, size: 8, bold: false, color: muted)
                 if let firstNote = item.damageNotes.first {
@@ -190,17 +246,20 @@ public enum PdfReportGenerator {
             index = endIdx
         }
 
-        // Final page: Integrity Digest Appendix & Approval
+        // Final page: Integrity Digest Appendix, QR & Wet-Signature Block
         ctx.beginPDFPage(nil)
-        drawText(ctx, "Parmak İzi Eki ve Onay Özeti", x: 44, y: a4Height - 54, size: 16, bold: true, color: navy)
+        drawText(ctx, "Parmak İzi Eki ve Onay Özeti", x: 44, y: a4Height - 54, size: 16, bold: true, color: navy, serif: true)
         drawText(ctx, "Manifest SHA-256: \(input.manifestSha256)", x: 44, y: a4Height - 78, size: 8.5, bold: true, color: ink)
         drawText(ctx, "Onay Durumu: \(input.approvalSummary)", x: 44, y: a4Height - 98, size: 10.5, bold: false, color: ink)
         if let drift = input.clockDriftNote {
             drawText(ctx, "Saat Farkı Notu: \(drift)", x: 44, y: a4Height - 116, size: 9.5, bold: true, color: pending)
         }
+        if let verifyUrl = input.verificationUrl {
+            drawText(ctx, "Bağımsız doğrulama: \(verifyUrl)", x: 44, y: a4Height - 132, size: 8.5, bold: false, color: navy)
+        }
 
-        var lineY = a4Height - 146
-        for (idx, item) in input.photos.prefix(32).enumerated() {
+        var lineY = a4Height - 156
+        for (idx, item) in input.photos.prefix(30).enumerated() {
             if lineY < 175 { break }
             drawText(
                 ctx,
@@ -213,7 +272,7 @@ public enum PdfReportGenerator {
             )
             lineY -= 12
         }
-        if input.photos.count > 32 {
+        if input.photos.count > 30 {
             drawText(ctx, "... toplam \(input.photos.count) medya kaydı manifest özetine dahildir.", x: 44, y: max(lineY, 165), size: 8.5, bold: true, color: ink)
         }
 
@@ -231,13 +290,24 @@ public enum PdfReportGenerator {
         return data as Data
     }
 
+    private static func makeQRCodeImage(from string: String) -> CGImage? {
+        guard let filter = CIFilter(name: "CIQRCodeGenerator"),
+              let data = string.data(using: .utf8)
+        else { return nil }
+        filter.setValue(data, forKey: "inputMessage")
+        filter.setValue("M", forKey: "inputCorrectionLevel")
+        guard let output = filter.outputImage else { return nil }
+        let scaled = output.transformed(by: CGAffineTransform(scaleX: 6, y: 6))
+        let ciContext = CIContext(options: nil)
+        return ciContext.createCGImage(scaled, from: scaled.extent)
+    }
+
     public static func makeSyntheticJpeg(width: Int = 800, height: Int = 600, seed: Int, quality: Double = 0.72) -> Data {
         let bytesPerRow = width * 4
         var pixels = [UInt8](repeating: 255, count: bytesPerRow * height)
         var state = UInt64(bitPattern: Int64(seed &* 6364136223846793005 &+ 1442695040888963407))
         for y in 0..<height {
             for x in 0..<width {
-                // Mix smooth architectural blocks with realistic camera sensor grain
                 state = state &* 2862933555777941757 &+ 3037000493
                 let grain = Int((state >> 58) & 0x3F) - 32
                 let baseR = ((x / 16) * 23 + (y / 16) * 11 + seed * 7) & 0xFF

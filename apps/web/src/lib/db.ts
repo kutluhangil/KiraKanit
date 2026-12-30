@@ -10,6 +10,13 @@ export function getMediaRoot(): string {
   return dir;
 }
 
+function ensureColumn(db: DatabaseSync, table: string, column: string, definition: string) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+  if (!cols.some((c) => c.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}
+
 export function getDb(): DatabaseSync {
   if (cachedDb) return cachedDb;
 
@@ -35,6 +42,7 @@ export function getDb(): DatabaseSync {
       otp_hash TEXT NOT NULL,
       expires_at TEXT NOT NULL,
       used_at TEXT,
+      failed_attempts INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     );
 
@@ -66,6 +74,7 @@ export function getDb(): DatabaseSync {
       locked_at TEXT,
       key_count INTEGER NOT NULL DEFAULT 0,
       fixtures_json TEXT NOT NULL DEFAULT '[]',
+      tr_details_json TEXT NOT NULL DEFAULT '{}',
       created_at TEXT NOT NULL
     );
 
@@ -118,6 +127,7 @@ export function getDb(): DatabaseSync {
       report_id TEXT NOT NULL REFERENCES reports(id) ON DELETE CASCADE,
       kind TEXT NOT NULL CHECK(kind IN ('electric', 'water', 'gas')),
       value TEXT,
+      subscriber_no TEXT,
       media_id TEXT
     );
 
@@ -140,6 +150,7 @@ export function getDb(): DatabaseSync {
       token_hash TEXT NOT NULL UNIQUE,
       otp_hash TEXT,
       otp_expires_at TEXT,
+      otp_attempts INTEGER NOT NULL DEFAULT 0,
       recipient_email TEXT,
       expires_at TEXT NOT NULL,
       used_at TEXT,
@@ -147,10 +158,17 @@ export function getDb(): DatabaseSync {
     );
 
     CREATE INDEX IF NOT EXISTS idx_reports_property ON reports(property_id);
+    CREATE INDEX IF NOT EXISTS idx_reports_manifest ON reports(manifest_sha256);
     CREATE INDEX IF NOT EXISTS idx_rooms_report ON rooms(report_id);
     CREATE INDEX IF NOT EXISTS idx_media_room ON media(room_id);
     CREATE INDEX IF NOT EXISTS idx_invites_token ON report_invites(token_hash);
   `);
+
+  // Safe additive migrations for existing SQLite databases on macmini-server
+  ensureColumn(db, "auth_otps", "failed_attempts", "INTEGER NOT NULL DEFAULT 0");
+  ensureColumn(db, "reports", "tr_details_json", "TEXT NOT NULL DEFAULT '{}'");
+  ensureColumn(db, "meters", "subscriber_no", "TEXT");
+  ensureColumn(db, "report_invites", "otp_attempts", "INTEGER NOT NULL DEFAULT 0");
 
   cachedDb = db;
   return db;
