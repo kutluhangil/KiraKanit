@@ -10,19 +10,18 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
-data class SupabaseConfig(
-    val projectUrl: String,
-    val anonKey: String,
-    val accessToken: String,
-    val ownerId: String
+data class ServerUploadConfig(
+    val baseUrl: String,
+    val accessToken: String
 )
 
-class SupabaseMediaUploader(
-    private val config: SupabaseConfig,
+class ServerMediaUploader(
+    private val config: ServerUploadConfig,
     private val mediaDir: File
 ) : MediaUploadTransport {
     override fun upload(job: UploadJob): Result<String> {
@@ -31,15 +30,15 @@ class SupabaseMediaUploader(
             ?: return Result.failure(IllegalStateException("Medya dosyası bulunamadı"))
 
         return runCatching {
-            val endpoint = URL("${config.projectUrl.trimEnd('/')}/storage/v1/object/report-media/${config.ownerId}/${job.reportId}/${mediaFile.name}")
+            val endpoint = URL("${config.baseUrl.trimEnd('/')}/api/v1/media/upload")
             val conn = (endpoint.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 doOutput = true
                 connectTimeout = 15_000
                 readTimeout = 30_000
                 setRequestProperty("Authorization", "Bearer ${config.accessToken}")
-                setRequestProperty("apikey", config.anonKey)
-                setRequestProperty("x-upsert", "true")
+                setRequestProperty("x-kirakanit-report-id", job.reportId)
+                setRequestProperty("x-kirakanit-filename", mediaFile.name)
                 setRequestProperty("x-kirakanit-sha256", job.sha256)
                 setRequestProperty(
                     "Content-Type",
@@ -50,12 +49,13 @@ class SupabaseMediaUploader(
                 mediaFile.inputStream().use { input -> input.copyTo(out) }
             }
             val code = conn.responseCode
-            val serverDate = conn.getHeaderField("Date") ?: ""
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             conn.disconnect()
             if (code !in 200..299) {
-                error("Sunucu hatası ($code)")
+                error("Sunucu hatası ($code): $text")
             }
-            serverDate
+            runCatching { JSONObject(text).optString("received_at_server", "") }.getOrDefault("")
         }
     }
 }
@@ -71,18 +71,11 @@ class MediaUploadWorker(
         val queue = UploadQueueManager(queueFile)
         if (queue.pendingCount == 0) return@withContext Result.success()
 
-        val prefs = applicationContext.getSharedPreferences("kirakanit_cloud", Context.MODE_PRIVATE)
-        val url = prefs.getString("supabase_url", null).orEmpty()
-        val anonKey = prefs.getString("supabase_anon_key", null).orEmpty()
-        val token = prefs.getString("access_token", null).orEmpty()
-        val ownerId = prefs.getString("owner_id", null).orEmpty()
-        if (url.isBlank() || anonKey.isBlank() || token.isBlank() || ownerId.isBlank()) {
-            // Local-only mode: do not spin retries until user signs in
-            return@withContext Result.success()
-        }
+        val client = KiraKanitServerClient(applicationContext)
+        val session = client.currentSession() ?: return@withContext Result.success()
 
-        val uploader = SupabaseMediaUploader(
-            config = SupabaseConfig(url, anonKey, token, ownerId),
+        val uploader = ServerMediaUploader(
+            config = ServerUploadConfig(client.baseUrl, session.accessToken),
             mediaDir = mediaDir
         )
         queue.processQueue(uploader)

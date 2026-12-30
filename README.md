@@ -5,7 +5,7 @@
 <p>
   <img alt="iOS" src="https://img.shields.io/badge/iOS%2026%2B-SwiftUI%20Liquid%20Glass-1d3b6e?style=for-the-badge&labelColor=0b121d">
   <img alt="Android" src="https://img.shields.io/badge/Android-Compose%20M3%20Expressive-c46a00?style=for-the-badge&labelColor=0b121d">
-  <img alt="Web" src="https://img.shields.io/badge/Web%20Approval-Next.js%2016%20%C2%B7%20Supabase-1d3b6e?style=for-the-badge&labelColor=0b121d">
+  <img alt="Web" src="https://img.shields.io/badge/Self--Hosted%20API%20%26%20Web-Next.js%2016%20%C2%B7%20SQLite-1d3b6e?style=for-the-badge&labelColor=0b121d">
   <img alt="Integrity" src="https://img.shields.io/badge/Integrity-SHA--256%20Manifest-9db8ec?style=for-the-badge&labelColor=0b121d">
 </p>
 
@@ -50,13 +50,13 @@ In Türkiye, security deposit disputes usually come down to what the apartment l
 | **Meter readings + OCR** | Electric (`kWh`), water (`m³`), and gas (`m³`) readings with on-device Vision OCR extraction on iOS and shared numeric parsing on Android, always confirmed by the user. |
 | **On-device SHA-256 & manifest** | Original files are hashed before upload without recompression; all media entries sort deterministically into a single `manifest_sha256` bound to the approval record. |
 | **Clock drift detection** | Compares `captured_at_device` with `received_at_server` and flags gaps over 5 minutes (`300 s`) directly in the PDF integrity appendix. |
-| **No-app counterparty web approval** | `apps/web` (`/onay/[token]`) fetches 15-minute signed private-bucket URLs via Edge Function, verifies email with a 6-digit single-use OTP, records only the first two IP octets, and locks the report. |
-| **Immutable locking & versioning** | Database trigger (`prevent_locked_report_mutation`) and local stores block edits once approved; modifications spawn `v+1` while retaining prior locked versions. |
+| **No-app counterparty web approval** | `apps/web` (`/onay/[token]`) serves 15-minute HMAC-signed private media URLs directly from the self-hosted server, verifies email with a 6-digit single-use OTP, records only the first two IP octets, and locks the report. |
+| **Immutable locking & versioning** | SQLite trigger (`trg_prevent_locked_report_mutation`) and local stores block edits once approved; modifications spawn `v+1` while retaining prior locked versions. |
 | **Move-out comparison** | Clones the move-in room template, carries existing damages forward with a `Girişte vardı` badge, and pairs photos by `step_key` using a haptic drag slider on phones or crease-cleared side-by-side panes on foldables. |
-| **Turkish PDF export** | Generates `KiraKanit_<il>_<tarih>_<giris\|cikis>_v<n>.pdf` with embedded `Source Serif 4` / `Inter` fonts, cover, rooms, damages, meters, fixtures, SHA-256 appendix, and legal disclaimer (150-photo benchmark: **3.89 MB**). |
-| **Resumable background uploads** | Persistent upload queues on iOS (`URLSession` / `SupabaseStorageTransport`) and Android (`WorkManager` `CoroutineWorker` with Wi-Fi-only option) resume cleanly after disconnects without re-uploading completed files. |
+| **Turkish PDF export** | Generates `KiraKanit_<il>_<tarih>_<giris\|cikis>_v<n>.pdf` with embedded `Source Serif 4` / `Inter` fonts, cover, rooms, damages, meters, fixtures, SHA-256 appendix, optional wet-signature lines (HMK md. 205/1), and legal disclaimer (150-photo benchmark: **3.89 MB**). |
+| **Resumable background uploads** | Persistent upload queues on iOS (`ServerMediaTransport`) and Android (`WorkManager` `CoroutineWorker` with Wi-Fi-only option) resume cleanly after disconnects with server-side SHA-256 verification. |
 | **Foldable & tabletop postures** | iOS `NavigationSplitView` on `.regular` width (`iPhone Duo` inner display); Android `WindowInfoTracker` `FoldingFeature` tabletop capture posture and 28 dp center crease clearance. |
-| **Local-first & KVKK-ready** | Data stays on-device until the user shares or backs up; EU (Frankfurt) Supabase schema enables RLS on all 10 tables; in-app account/data deletion and `/gizlilik` policy included. Zero tracking, zero ads. |
+| **Local-first & KVKK-compliant (Türkiye-hosted)** | Data stays on-device until the user shares or backs up; self-hosted Türkiye backend (`macmini-server`, SQLite WAL + private media directory) avoids cross-border storage transfers (KVKK md. 9); in-app account/data deletion and `/gizlilik` policy included. Zero tracking, zero ads. |
 
 <img src="docs/media/divider.svg" width="100%" alt="">
 
@@ -78,11 +78,11 @@ flowchart LR
   CAM[iOS / Android Camera & Gallery] --> HASH[On-device SHA-256<br/>original bytes]
   HASH --> LOCAL[(Local JSON + Media Dir)]
   LOCAL --> QUEUE[Resumable Upload Queue<br/>URLSession · WorkManager]
-  QUEUE --> STORAGE[(Supabase Private Bucket<br/>EU Frankfurt · RLS)]
-  STORAGE --> SHARE[Edge Function: report-share<br/>hashed token + manifest_sha256]
+  QUEUE --> STORAGE[(Self-Hosted Server · macmini-server<br/>SQLite WAL + Private Media Dir)]
+  STORAGE --> SHARE[POST /api/v1/reports/share<br/>hashed token + manifest_sha256]
   SHARE --> WEB[Next.js Web View<br/>kirakanit.kutluhangil.dev/onay/token]
-  WEB --> OTP[Edge Function: report-otp<br/>6-digit email code]
-  OTP --> APPROVE[Edge Function: report-approve<br/>IP prefix + lock report]
+  WEB --> OTP[POST /api/otp<br/>6-digit email code]
+  OTP --> APPROVE[POST /api/approve<br/>IP prefix + lock report]
   LOCAL --> PDF[Turkish Tagged PDF<br/>CoreGraphics · PdfDocument]
 ```
 
@@ -94,8 +94,7 @@ flowchart LR
 |---|---|---|
 | **iOS App** | `apps/ios/Features/` | `RootView` (TabView / `NavigationSplitView`), `ReportOverviewView`, `PropertyFormView`, `GuidedCaptureView`, `DamageAnnotationView`, `DamagesAndMetersView`, `ComparisonPaneView`, `ApprovalAndVersionSheet`, `PdfPreviewSheet`, `PaywallSheet` |
 | **Android App** | `apps/android/app/` | `MainActivity` (adaptive rail / bottom bar + `FoldingFeature`), `PropertyFormScreen`, `GuidedCaptureScreen`, `DamageAnnotationScreen`, `DamagesAndMetersScreen`, `ApprovalAndVersionScreen`, `AndroidPdfReportExporter` (`FileProvider`) |
-| **Web Approval** | `apps/web/src/app/` | `/` overview, `/health`, `/onay/[token]` live signed-URL review + email OTP approval via `/api/otp` & `/api/approve` (`/onay/demo` works offline), `/gizlilik` KVKK privacy & deletion notice |
-| **Supabase** | `supabase/functions/` | `report-share`, `report-otp`, `report-approve`, `account-delete` + `0001_initial_schema.sql` (10 RLS tables, immutability trigger, private `report-media` bucket) |
+| **Web & Self-Hosted API** | `apps/web/src/app/` | `/`, `/health`, `/gizlilik`, `/onay/[token]`, `/api/otp`, `/api/approve`, `/api/v1/{auth,media,reports}/*` backed by Node 24 SQLite WAL + 15-min HMAC-signed private media |
 
 <img src="docs/media/divider.svg" width="100%" alt="">
 
@@ -104,11 +103,11 @@ flowchart LR
 | Layer | Status |
 |---|---|
 | Shared tokens, strings & 18 integrity vectors | Complete — generated cleanly for iOS and Android (`node tools/validate-integrity.mjs`) |
-| iOS app (`KiraKanitCore`, `KiraKanitTests`, `KiraKanitUITests`) | Complete — Keychain Supabase Auth (Email OTP + Sign in with Apple), cloud sync & share link, StoreKit 2 paywall enforcement, clock-drift PDF note, district geocoding, 3 package tests, 8 app tests, and XCUITest passing on `iPhone Duo` |
-| Android app (`:core:integrity`, `:app`, `WorkManager`, `FoldingFeature`) | Complete — multi-page photo/font PDF exporter, ML Kit meter OCR, ≤60 s video capture, Play Billing KTX, Supabase Auth/sync, real comparison/annotation bitmaps, unit tests and debug APK passing |
-| Web approval & privacy app (`apps/web`) | Live — deployed on `macmini-server` via Docker + Cloudflare Tunnel at `https://kirakanit.kutluhangil.dev` (`/health`, `/gizlilik`, `/onay/[token]`) |
-| Supabase EU Frankfurt (`rjwtpyvqhucvxyrzvwmm`) | Live — `0001_initial_schema.sql` applied and 4 Edge Functions deployed (`report-share`, `report-otp`, `report-approve`, `account-delete`) |
-| Remaining external steps | Lawyer review of [tutanak-dili-taslak.md](docs/legal/tutanak-dili-taslak.md), setting `RESEND_API_KEY` secret in Supabase for live OTP mail delivery, and App Store / Play Console TL pricing + submission |
+| iOS app (`KiraKanitCore`, `KiraKanitTests`, `KiraKanitUITests`) | Complete — Keychain self-hosted Auth (Email OTP + Sign in with Apple), cloud sync & share link, StoreKit 2 paywall enforcement, clock-drift PDF note, district geocoding, optional wet-signature PDF block, 3 package tests, 8 app tests, and XCUITest passing on `iPhone Duo` |
+| Android app (`:core:integrity`, `:app`, `WorkManager`, `FoldingFeature`) | Complete — multi-page photo/font PDF exporter with optional wet-signature block, ML Kit meter OCR, ≤60 s video capture, Play Billing KTX, self-hosted Auth/sync, real comparison/annotation bitmaps, unit tests and debug APK passing |
+| Self-hosted API & Web (`apps/web`) | Live — deployed on `macmini-server` (Türkiye) via Node 24 + SQLite WAL + Docker + Cloudflare Tunnel at `https://kirakanit.kutluhangil.dev` |
+| Legal & KVKK review | Complete — TBK 316/334/335, HMK 198/199/202/205/400, Law No. 5070, TKHK 61 & 2024 KVKK md. 9/10/11 reviewed and applied ([hukuki-arastirma-ve-inceleme.md](docs/legal/hukuki-arastirma-ve-inceleme.md)) |
+| Remaining external steps | Setting `RESEND_API_KEY` in `apps/web/deploy/.env` for live OTP email delivery, and App Store / Play Console TL pricing + submission |
 
 <img src="docs/media/divider.svg" width="100%" alt="">
 
@@ -140,7 +139,7 @@ cd apps/android && ./gradlew testDebugUnitTest assembleDebug
 cd apps/web && npm install && npm run build
 ```
 
-Cloud deployment environment variables (names only): `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `KIRAKANIT_WEB_BASE_URL`, `RESEND_API_KEY`, `MAIL_FROM`.
+Server deployment environment variables (`apps/web/deploy/.env`, names only): `APP_SECRET`, `RESEND_API_KEY`, `MAIL_FROM`.
 
 ```
 apps/ios/         SwiftUI Liquid Glass app, Packages/KiraKanitCore, Tests & UITests

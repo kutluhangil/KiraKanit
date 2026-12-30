@@ -7,7 +7,7 @@ public struct GuidedCaptureView: View {
     let reportId: String
     let roomId: String
     var uploadQueue: UploadQueueManager?
-    var authManager: SupabaseAuthManager?
+    var authManager: CloudAuthManager?
     var onAnnotateLastPhoto: ((MediaRecord) -> Void)?
 
     @Environment(\.dismiss) private var dismiss
@@ -29,7 +29,7 @@ public struct GuidedCaptureView: View {
         reportId: String,
         roomId: String,
         uploadQueue: UploadQueueManager? = nil,
-        authManager: SupabaseAuthManager? = nil,
+        authManager: CloudAuthManager? = nil,
         onAnnotateLastPhoto: ((MediaRecord) -> Void)? = nil
     ) {
         self.store = store
@@ -355,11 +355,8 @@ public struct GuidedCaptureView: View {
             }
             if let queue = uploadQueue {
                 queue.enqueue(reportId: reportId, media: saved)
-                if let config = SupabaseConfig.fromEnvironment(),
-                   let session = authManager?.session {
-                    let transport = SupabaseStorageTransport(
-                        config: config,
-                        ownerId: session.userId,
+                if let session = authManager?.session {
+                    let transport = ServerMediaTransport(
                         accessToken: session.accessToken,
                         mediaDirectoryURL: store.mediaDirectoryURL
                     )

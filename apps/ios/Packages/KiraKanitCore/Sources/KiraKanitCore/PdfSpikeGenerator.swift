@@ -135,11 +135,12 @@ public enum PdfReportGenerator {
 
         // Legal boundary box
         ctx.setFillColor(surfaceBg)
-        ctx.fill(CGRect(x: 44, y: 56, width: a4Width - 88, height: 84))
-        drawText(ctx, "Hukuki Sınır ve Bütünlük Notu", x: 56, y: 120, size: 10.5, bold: true, color: navy)
-        drawText(ctx, "Bu kayıt bir hukuki görüş, noter tasdiki veya e-imza değildir; tarihli ve", x: 56, y: 102, size: 9.5, bold: false, color: muted)
-        drawText(ctx, "SHA-256 parmak iziyle bütünlüğü izlenebilir bir durum kaydıdır.", x: 56, y: 88, size: 9.5, bold: false, color: muted)
-        drawText(ctx, "Manifest SHA-256: \(input.manifestSha256)", x: 56, y: 70, size: 8, bold: false, color: ink)
+        ctx.fill(CGRect(x: 44, y: 48, width: a4Width - 88, height: 102))
+        drawText(ctx, "Hukuki Sınır ve Bütünlük Notu", x: 56, y: 132, size: 10.5, bold: true, color: navy)
+        drawText(ctx, "Bu kayıt hukuki görüş, noter tasdiki veya 5070 sayılı nitelikli e-imza/zaman damgası", x: 56, y: 114, size: 9.0, bold: false, color: muted)
+        drawText(ctx, "değildir; HMK md. 199 kapsamında takdiri delil olarak değerlendirilebilecek, SHA-256", x: 56, y: 100, size: 9.0, bold: false, color: muted)
+        drawText(ctx, "parmak iziyle bütünlüğü doğrulanabilen tarihli bir durum kaydıdır (TBK md. 316, 334, 335).", x: 56, y: 86, size: 9.0, bold: false, color: muted)
+        drawText(ctx, "Manifest SHA-256: \(input.manifestSha256)", x: 56, y: 66, size: 8, bold: false, color: ink)
         ctx.endPDFPage()
 
         // Photo pages: 6 photos per page (2 cols x 3 rows) to keep 150 photos at 25 pages
@@ -199,8 +200,8 @@ public enum PdfReportGenerator {
         }
 
         var lineY = a4Height - 146
-        for (idx, item) in input.photos.prefix(40).enumerated() {
-            if lineY < 80 { break }
+        for (idx, item) in input.photos.prefix(32).enumerated() {
+            if lineY < 175 { break }
             drawText(
                 ctx,
                 String(format: "%03d · %@ / %@ · %@ · %@", idx + 1, item.roomName, item.stepLabel, item.capturedAtDisplay, item.sha256Prefix),
@@ -212,9 +213,18 @@ public enum PdfReportGenerator {
             )
             lineY -= 12
         }
-        if input.photos.count > 40 {
-            drawText(ctx, "... toplam \(input.photos.count) medya kaydı manifest özetine dahildir.", x: 44, y: max(lineY, 64), size: 8.5, bold: true, color: ink)
+        if input.photos.count > 32 {
+            drawText(ctx, "... toplam \(input.photos.count) medya kaydı manifest özetine dahildir.", x: 44, y: max(lineY, 165), size: 8.5, bold: true, color: ink)
         }
+
+        // TBK md. 335 / HMK md. 400 notice + optional wet-signature block (HMK md. 205/1)
+        ctx.setFillColor(surfaceBg)
+        ctx.fill(CGRect(x: 44, y: 44, width: a4Width - 88, height: 110))
+        drawText(ctx, "İsteğe Bağlı Islak İmza (HMK md. 205/1) ve Mevzuat Hatırlatması", x: 56, y: 136, size: 9.5, bold: true, color: navy)
+        drawText(ctx, "Fotoğraflar tarafların bilgisi dâhilinde çekilmiştir. Olağan yıpranma kiracıya yükletilemez (TBK md. 334);", x: 56, y: 120, size: 8.0, bold: false, color: muted)
+        drawText(ctx, "tahliyede tespit edilen eksiklikler hemen yazılı bildirilmelidir (TBK md. 335; uyuşmazlıkta HMK md. 400).", x: 56, y: 108, size: 8.0, bold: false, color: muted)
+        drawText(ctx, "Kiracı Ad Soyad / İmza: ________________________     Tarih: ___/___/20__", x: 56, y: 80, size: 9.0, bold: false, color: ink)
+        drawText(ctx, "Kiraya Veren / Yetkili Ad Soyad / İmza: ________________________", x: 56, y: 58, size: 9.0, bold: false, color: ink)
         ctx.endPDFPage()
         ctx.closePDF()
 

@@ -239,17 +239,25 @@ object AndroidPdfReportExporter {
             y += 10f
         }
 
-        canvas.drawText("Hukuki Sınır", MARGIN, y, h2Paint)
+        canvas.drawText("Hukuki Sınır ve Mevzuat Hatırlatması", MARGIN, y, h2Paint)
         y += 16f
         val disclaimerLines = listOf(
-            "Bu belge, tarafların taşınmazın belirtilen tarihteki durumunu kayda geçirmesi amacıyla KiraKanıt ile oluşturulmuştur.",
-            "Bu kayıt bir hukuki görüş, noter tasdiki veya 5070 sayılı Kanun kapsamında nitelikli elektronik imza değildir;",
-            "uyuşmazlıklarda delil olarak sunulabilecek tarihli ve SHA-256 parmak iziyle bütünlüğü izlenebilir bir durum kaydıdır."
+            "Bu belge, tarafların taşınmazın belirtilen tarihteki fiilî durumunu karşılıklı bilgiyle kayda geçirmesi amacıyla üretilmiştir.",
+            "Hukuki görüş, noter tasdiki veya 5070 sayılı Kanun kapsamında nitelikli elektronik imza/zaman damgası değildir;",
+            "HMK md. 199 kapsamında takdiri delil olarak değerlendirilebilecek, SHA-256 parmak izli tarihli durum kaydıdır.",
+            "Olağan yıpranmadan kiracı sorumlu değildir (TBK md. 334); tahliyede eksiklikler hemen yazılı bildirilmelidir (TBK md. 335)."
         )
         disclaimerLines.forEach { line ->
             canvas.drawText(line, MARGIN, y, mutedPaint)
             y += 14f
         }
+
+        y += 22f
+        canvas.drawText("İsteğe Bağlı Islak İmza (HMK md. 205/1)", MARGIN, y, h2Paint)
+        y += 22f
+        canvas.drawText("Kiracı Ad Soyad / İmza: ________________________     Tarih: ___/___/20__", MARGIN, y, bodyPaint)
+        y += 24f
+        canvas.drawText("Kiraya Veren / Yetkili Ad Soyad / İmza: ________________________", MARGIN, y, bodyPaint)
 
         doc.finishPage(page)
         val out = ByteArrayOutputStream()

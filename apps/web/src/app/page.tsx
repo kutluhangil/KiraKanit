@@ -8,8 +8,9 @@ export default function HomePage() {
       </p>
       <h1 style={{ fontSize: 40, marginBottom: 12 }}>KiraKanıt</h1>
       <p style={{ fontSize: 17, color: "var(--muted)", maxWidth: 620 }}>
-        Eve girerken ve çıkarken evin durumunu oda oda kaydet, iki taraf kendi telefonundan veya web
-        üzerinden onaylasın, depozito konuşmasında elinde tarihli ve değiştirilemez kanıt olsun.
+        Eve girerken ve çıkarken taşınmazın durumunu oda oda kaydet, iki taraf kendi telefonundan
+        veya web üzerinden onaylasın; depozito konuşmasında elinde SHA-256 parmak iziyle bütünlüğü
+        doğrulanabilen tarihli durum kaydı olsun.
       </p>
 
       <div className="card" style={{ marginTop: 24 }}>
@@ -30,8 +31,10 @@ export default function HomePage() {
       </div>
 
       <p style={{ fontSize: 13, color: "var(--muted)" }}>
-        KiraKanıt hukuki görüş, noter tasdiki veya 5070 sayılı Kanun kapsamında nitelikli elektronik
-        imza üretmez; delil olarak sunulabilecek tarihli ve bütünlüğü doğrulanabilir kayıt tutar.
+        Önemli hukuki sınır: KiraKanıt hukuki görüş, noter tasdiki veya 5070 sayılı Kanun kapsamında
+        nitelikli elektronik imza/zaman damgası üretmez; HMK md. 199 kapsamında takdiri delil olarak
+        değerlendirilebilecek, bütünlüğü SHA-256 parmak iziyle doğrulanabilen tarihli durum kaydı
+        tutar.
       </p>
     </main>
   );

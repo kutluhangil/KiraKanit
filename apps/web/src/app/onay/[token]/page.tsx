@@ -1,29 +1,8 @@
+import { sha256Hex, signMediaUrl } from "@/lib/crypto";
+import { getDb } from "@/lib/db";
 import { ApprovalClient } from "./ApprovalClient";
 
-interface RemoteDamage {
-  id: string;
-  note: string | null;
-  severity: string;
-  existed_at_move_in: boolean;
-}
-
-interface RemoteMedia {
-  id: string;
-  step_key: string;
-  kind: string;
-  sha256: string;
-  captured_at_device: string;
-  received_at_server: string;
-  signed_url: string | null;
-  damages?: RemoteDamage[];
-}
-
-interface RemoteRoom {
-  id: string;
-  name: string;
-  sort: number;
-  media?: RemoteMedia[];
-}
+export const dynamic = "force-dynamic";
 
 interface RemoteApproval {
   decision: "approved" | "disputed";
@@ -50,6 +29,12 @@ interface ViewModel {
   meters: Array<{ kind: string; value: string }>;
   approvals: RemoteApproval[];
 }
+
+const METER_META: Record<string, { label: string; unit: string }> = {
+  electric: { label: "Elektrik", unit: "kWh" },
+  water: { label: "Su", unit: "m³" },
+  gas: { label: "Doğalgaz", unit: "m³" },
+};
 
 function demoViewModel(): ViewModel {
   return {
@@ -87,70 +72,107 @@ function demoViewModel(): ViewModel {
   };
 }
 
-interface RemoteMeter {
-  kind: "electric" | "water" | "gas" | string;
-  value: string | null;
-}
-
-const METER_META: Record<string, { label: string; unit: string }> = {
-  electric: { label: "Elektrik", unit: "kWh" },
-  water: { label: "Su", unit: "m³" },
-  gas: { label: "Doğalgaz", unit: "m³" },
-};
-
-async function fetchLiveReport(token: string): Promise<{ data?: ViewModel; error?: string }> {
-  const supabaseUrl = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.SUPABASE_ANON_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!supabaseUrl) {
-    return { error: "Sunucu bağlantısı (SUPABASE_URL) henüz yapılandırılmadı." };
-  }
-
+function loadLiveReport(token: string): { data?: ViewModel; error?: string } {
   try {
-    const headers: Record<string, string> = {};
-    if (anonKey) headers["apikey"] = anonKey;
-    const res = await fetch(
-      `${supabaseUrl}/functions/v1/report-approve?token=${encodeURIComponent(token)}`,
-      { cache: "no-store", headers }
-    );
-    if (!res.ok) {
-      const errJson = await res.json().catch(() => ({}));
-      return { error: errJson.error ?? "Davet bağlantısı geçersiz veya süresi dolmuş." };
-    }
-    const payload = await res.json();
-    const r = payload.report;
-    const prop = r?.properties ?? {};
-    const kindText = r?.kind === "move_out" ? "Çıkış Tutanağı" : "Giriş Tutanağı";
-    const rooms: RemoteRoom[] = payload.rooms ?? [];
+    const db = getDb();
+    const tokenHash = sha256Hex(token);
+    const invite = db
+      .prepare("SELECT report_id, expires_at FROM report_invites WHERE token_hash = ?")
+      .get(tokenHash) as { report_id: string; expires_at: string } | undefined;
 
+    if (!invite || new Date(invite.expires_at).getTime() < Date.now()) {
+      return { error: "Davet bağlantısı geçersiz veya süresi dolmuş." };
+    }
+
+    const report = db
+      .prepare(
+        `SELECT r.id, r.kind, r.version, r.status, r.manifest_sha256, r.created_at,
+                p.label, p.address_text, p.city, p.floor_unit
+         FROM reports r
+         JOIN properties p ON p.id = r.property_id
+         WHERE r.id = ?`
+      )
+      .get(invite.report_id) as
+      | {
+          id: string;
+          kind: string;
+          version: number;
+          status: ViewModel["status"];
+          manifest_sha256: string | null;
+          created_at: string;
+          label: string;
+          address_text: string | null;
+          city: string | null;
+          floor_unit: string | null;
+        }
+      | undefined;
+
+    if (!report) {
+      return { error: "Tutanak kaydı bulunamadı." };
+    }
+
+    const rooms = db
+      .prepare("SELECT id, name, sort FROM rooms WHERE report_id = ? ORDER BY sort ASC")
+      .all(report.id) as Array<{ id: string; name: string; sort: number }>;
+
+    const mediaStmt = db.prepare(
+      "SELECT id, step_key, sha256 FROM media WHERE room_id = ? ORDER BY captured_at_device ASC"
+    );
+    const damageStmt = db.prepare(
+      "SELECT note, severity, existed_at_move_in FROM damages WHERE media_id = ?"
+    );
+
+    const mappedRooms = rooms.map((rm) => {
+      const mediaRows = mediaStmt.all(rm.id) as Array<{ id: string; step_key: string; sha256: string }>;
+      const notes: Array<{ text: string; existedAtMoveIn: boolean }> = [];
+      for (const m of mediaRows) {
+        const dmgRows = damageStmt.all(m.id) as Array<{
+          note: string | null;
+          severity: string;
+          existed_at_move_in: number;
+        }>;
+        for (const d of dmgRows) {
+          notes.push({
+            text: d.note && d.note.trim().length > 0 ? d.note : d.severity,
+            existedAtMoveIn: Boolean(d.existed_at_move_in),
+          });
+        }
+      }
+      return {
+        name: rm.name,
+        photos: mediaRows.length,
+        media: mediaRows.map((m) => ({
+          id: m.id,
+          stepKey: m.step_key,
+          sha256: m.sha256,
+          signedUrl: signMediaUrl(m.id, 900),
+        })),
+        notes,
+      };
+    });
+
+    const meterRows = db
+      .prepare("SELECT kind, value FROM meters WHERE report_id = ?")
+      .all(report.id) as Array<{ kind: string; value: string | null }>;
+
+    const approvalRows = db
+      .prepare(
+        `SELECT decision, note, verified_email, ip_prefix, manifest_sha256, decided_at
+         FROM approvals WHERE report_id = ? ORDER BY decided_at ASC`
+      )
+      .all(report.id) as unknown as RemoteApproval[];
+
+    const kindText = report.kind === "move_out" ? "Çıkış Tutanağı" : "Giriş Tutanağı";
     return {
       data: {
-        propertyLabel: prop.label ?? "Taşınmaz",
-        address: [prop.address_text, prop.floor_unit, prop.city].filter(Boolean).join(" · "),
-        kindLabel: `${kindText} · Sürüm ${r?.version ?? 1}`,
-        date: r?.created_at ? new Date(r.created_at).toLocaleDateString("tr-TR") : "",
-        manifestSha256: r?.manifest_sha256 ?? "",
-        status: r?.status ?? "sent",
-        rooms: rooms.map((rm) => {
-          const media = rm.media ?? [];
-          const notes = media.flatMap((m) =>
-            (m.damages ?? []).map((d) => ({
-              text: d.note ?? d.severity,
-              existedAtMoveIn: Boolean(d.existed_at_move_in),
-            }))
-          );
-          return {
-            name: rm.name,
-            photos: media.length,
-            media: media.map((m) => ({
-              id: m.id,
-              stepKey: m.step_key,
-              sha256: m.sha256,
-              signedUrl: m.signed_url,
-            })),
-            notes,
-          };
-        }),
-        meters: ((payload.meters ?? []) as RemoteMeter[])
+        propertyLabel: report.label,
+        address: [report.address_text, report.floor_unit, report.city].filter(Boolean).join(" · "),
+        kindLabel: `${kindText} · Sürüm ${report.version}`,
+        date: new Date(report.created_at).toLocaleDateString("tr-TR"),
+        manifestSha256: report.manifest_sha256 ?? "",
+        status: report.status,
+        rooms: mappedRooms,
+        meters: meterRows
           .filter((m) => Boolean(m.value && m.value.trim().length > 0))
           .map((m) => {
             const meta = METER_META[m.kind] ?? { label: m.kind, unit: "" };
@@ -159,11 +181,11 @@ async function fetchLiveReport(token: string): Promise<{ data?: ViewModel; error
               value: meta.unit ? `${m.value} ${meta.unit}` : String(m.value),
             };
           }),
-        approvals: payload.approvals ?? [],
+        approvals: approvalRows,
       },
     };
   } catch {
-    return { error: "Tutanak bilgisi alınırken ağ hatası oluştu." };
+    return { error: "Tutanak bilgisi okunurken sunucu hatası oluştu." };
   }
 }
 
@@ -175,16 +197,8 @@ export default async function ApprovalPage({
   const { token } = await params;
   const isDemo = token === "demo";
 
-  let report: ViewModel | undefined;
-  let loadError: string | undefined;
-
-  if (isDemo) {
-    report = demoViewModel();
-  } else {
-    const res = await fetchLiveReport(token);
-    report = res.data;
-    loadError = res.error;
-  }
+  const result = isDemo ? { data: demoViewModel() } : loadLiveReport(token);
+  const report = result.data;
 
   if (!report) {
     return (
@@ -192,7 +206,7 @@ export default async function ApprovalPage({
         <p style={{ fontSize: 12.5, fontWeight: 600, color: "var(--muted)" }}>KİRAKANIT</p>
         <section className="card">
           <h1 style={{ fontSize: 28 }}>Tutanak açılamadı</h1>
-          <p style={{ color: "var(--muted)" }}>{loadError ?? "Geçersiz davet bağlantısı."}</p>
+          <p style={{ color: "var(--muted)" }}>{result.error ?? "Geçersiz davet bağlantısı."}</p>
         </section>
       </main>
     );
@@ -316,8 +330,8 @@ export default async function ApprovalPage({
           manifest_sha256: {report.manifestSha256}
         </p>
         <p style={{ fontSize: 13, color: "var(--muted)", marginBottom: 0 }}>
-          Her fotoğrafın parmak izi ve sunucu alış zamanı bu özete bağlıdır; sonradan tek bir
-          piksel değişse doğrulama tutmaz.
+          Her fotoğrafın SHA-256 parmak izi ve sunucu alış zaman kaydı bu özete bağlıdır; sonradan
+          tek bir piksel değişse doğrulama tutmaz.
         </p>
       </section>
 
@@ -329,7 +343,9 @@ export default async function ApprovalPage({
       />
 
       <p style={{ fontSize: 12.5, color: "var(--muted)" }}>
-        Bu kayıt bir hukuki görüş, noter tasdiki veya e-imza değildir; tarihli ve değiştirilemez
+        Önemli hukuki sınır: Bu kayıt bir hukuki görüş, noter tasdiki veya 5070 sayılı Kanun
+        kapsamında nitelikli elektronik imza/zaman damgası değildir; HMK md. 199 kapsamında takdiri
+        delil olarak değerlendirilebilecek, bütünlüğü SHA-256 parmak iziyle doğrulanabilen tarihli
         durum kaydıdır.
       </p>
     </main>

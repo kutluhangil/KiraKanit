@@ -100,7 +100,7 @@ import dev.kutluhangil.kirakanit.data.MediaUploadWorker
 import dev.kutluhangil.kirakanit.data.PlayBillingManager
 import dev.kutluhangil.kirakanit.data.ReportRepository
 import dev.kutluhangil.kirakanit.data.RoomRecord
-import dev.kutluhangil.kirakanit.data.SupabaseCloudClient
+import dev.kutluhangil.kirakanit.data.KiraKanitServerClient
 import dev.kutluhangil.kirakanit.data.UploadQueueManager
 import dev.kutluhangil.kirakanit.pdf.AndroidPdfReportExporter
 import dev.kutluhangil.kirakanit.ui.ApprovalAndVersionScreen
@@ -164,7 +164,7 @@ fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
         )
     }
     val uploadQueue = remember { UploadQueueManager(File(context.filesDir, "upload-queue-v1.json")) }
-    val cloudClient = remember { SupabaseCloudClient(context) }
+    val cloudClient = remember { KiraKanitServerClient(context) }
     val billingManager = remember { PlayBillingManager(context) }
     val entitlement by billingManager.entitlement.collectAsState()
     val billingProducts by billingManager.products.collectAsState()
@@ -521,11 +521,11 @@ private fun OnboardingScreen(onStart: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text("KiraKanıt", style = MaterialTheme.typography.displayLarge, color = MaterialTheme.colorScheme.primary)
                 Text(
-                    "Eve girerken evin halini kaydet, çıkarken kanıtın hazır olsun.",
+                    "Eve girerken taşınmazın durumunu kaydet, çıkışta düzenli ve tarihli durum kaydın hazır olsun.",
                     style = MaterialTheme.typography.headlineSmall
                 )
                 Text(
-                    "KiraKanıt bir hukuki belge üretmez; tarihli ve değiştirilemez kayıt tutar.",
+                    "KiraKanıt noter tasdiki veya 5070 sayılı e-imza üretmez; HMK md. 199 kapsamında takdiri delil olarak değerlendirilebilecek, SHA-256 parmak izli tarihli durum kaydı tutar.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = ext.muted
                 )
@@ -876,7 +876,7 @@ private fun PhotoSlot(
 @Composable
 private fun SettingsPane(
     report: InspectionReport?,
-    cloudClient: SupabaseCloudClient,
+    cloudClient: KiraKanitServerClient,
     billingStatus: String?,
     onOpenPaywall: () -> Unit,
     onExportPdf: () -> Unit,
@@ -971,7 +971,7 @@ private fun SettingsPane(
         }
 
         Spacer(Modifier.height(8.dp))
-        Text("Depolama: Önce cihaz (Yerel) · Bulut bölgesi: AB (Frankfurt)", style = MaterialTheme.typography.bodyMedium)
+        Text("Depolama: Önce cihaz (Yerel) · Sunucu: Türkiye (kirakanit.kutluhangil.dev)", style = MaterialTheme.typography.bodyMedium)
         Text("Veri saklama süresi: Çıkıştan 3 yıl sonra sor", style = MaterialTheme.typography.bodyMedium)
         OutlinedButton(
             onClick = {
@@ -981,7 +981,7 @@ private fun SettingsPane(
             modifier = Modifier.fillMaxWidth()
         ) { Text("Gizlilik Politikası ve KVKK") }
         Text(
-            "KiraKanıt bir hukuki belge veya e-imza üretmez; delil olarak sunulabilecek tarihli ve SHA-256 parmak izli kayıt tutar.",
+            "KiraKanıt hukuki görüş, noter tasdiki veya 5070 sayılı e-imza/zaman damgası üretmez; HMK md. 199 kapsamında takdiri delil olarak değerlendirilebilecek, SHA-256 parmak izli tarihli durum kaydı tutar.",
             style = MaterialTheme.typography.bodySmall,
             color = LocalKiraKanitColors.current.muted
         )

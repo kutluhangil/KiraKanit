@@ -1,7 +1,7 @@
 name: kirakanit
 services:
   web:
-    image: node:22-alpine
+    image: node:24-alpine
     user: "1000:1000"
     working_dir: /app
     command: node server.js
@@ -13,9 +13,15 @@ services:
       NODE_ENV: production
       PORT: "3000"
       HOSTNAME: 0.0.0.0
+      KIRAKANIT_DB_PATH: /data/db/kirakanit.sqlite
+      KIRAKANIT_MEDIA_DIR: /data/media
+      KIRAKANIT_WEB_BASE_URL: https://kirakanit.kutluhangil.dev
+      APPLE_BUNDLE_ID: dev.kutluhangil.kirakanit
     volumes:
       - /srv/data/apps/kirakanit/app:/app:ro
       - /srv/data/apps/kirakanit/cache:/app/.next/cache
+      - /srv/data/apps/kirakanit/media:/data/media
+      - kirakanit_db:/data/db
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     mem_limit: 512m
@@ -38,6 +44,9 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     mem_limit: 128m
+
+volumes:
+  kirakanit_db:
 
 networks:
   default:

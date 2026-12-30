@@ -4,7 +4,7 @@ import SwiftUI
 public struct ReportOverviewView: View {
     @Bindable var store: KiraKanitStore
     var purchaseManager: PurchaseManager
-    var authManager: SupabaseAuthManager
+    var authManager: CloudAuthManager
     var uploadQueue: UploadQueueManager
     var onSelectRoom: (RoomRecord) -> Void
     @Environment(\.colorScheme) private var scheme
@@ -21,7 +21,7 @@ public struct ReportOverviewView: View {
     public init(
         store: KiraKanitStore,
         purchaseManager: PurchaseManager = PurchaseManager(),
-        authManager: SupabaseAuthManager = SupabaseAuthManager(),
+        authManager: CloudAuthManager = CloudAuthManager(),
         uploadQueue: UploadQueueManager = UploadQueueManager(),
         onSelectRoom: @escaping (RoomRecord) -> Void = { _ in }
     ) {

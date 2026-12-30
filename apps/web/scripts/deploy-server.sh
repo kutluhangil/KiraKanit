@@ -16,13 +16,13 @@ site=https://kirakanit.kutluhangil.dev
 # Local build verification first
 (cd "$web_dir" && npm run build)
 
-ssh "$host" "mkdir -p $dir/src $dir/app $dir/cache"
+ssh "$host" "mkdir -p $dir/src $dir/app $dir/cache $dir/media /srv/data/backups/kirakanit/db"
 rsync -az --delete \
   --exclude node_modules --exclude .next --exclude .git \
   --exclude '.env*' --exclude deploy/tunnel.env --exclude deploy/.env \
   "$web_dir/" "$host:$dir/src/"
 
-ssh "$host" "docker run --rm --user 1000:1000 -e HOME=/tmp -v $dir:/work -w /work/src node:22-alpine sh -c '
+ssh "$host" "docker run --rm --user 1000:1000 -e HOME=/tmp -v $dir:/work -w /work/src node:24-alpine sh -c '
   npm ci --no-audit --no-fund &&
   npm run build &&
   rm -rf /work/app/* &&
@@ -31,6 +31,9 @@ ssh "$host" "docker run --rm --user 1000:1000 -e HOME=/tmp -v $dir:/work -w /wor
   cp -a .next/static /work/app/.next/static &&
   if [ -d public ]; then cp -a public /work/app/public; fi
 '"
+
+# Ensure named volume kirakanit_db is owned by UID 1000 before container starts
+ssh "$host" "docker volume create kirakanit_kirakanit_db >/dev/null 2>&1 || true; docker run --rm -v kirakanit_kirakanit_db:/data/db node:24-alpine chown -R 1000:1000 /data/db"
 
 docker --context macmini compose -f "$web_dir/deploy/compose.yaml" up -d --force-recreate
 

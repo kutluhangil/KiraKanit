@@ -2,8 +2,8 @@
 
 ## Özet
 - **Reklam / Takip (ATT):** Yok. Hiçbir veri reklam ağlarıyla veya veri aracılarıyla paylaşılmaz.
-- **Yerel öncelikli:** Fotoğraflar, hasar notları ve sayaç kayıtları kullanıcı yedekleme veya paylaşım başlatana kadar yalnızca cihazda saklanır.
-- **Bulut bölgesi:** AB (Frankfurt), aktarım sırasında TLS 1.3 ve depolamada şifreli özel bucket (RLS + 15 dk imzalı URL).
+- **Yerel öncelikli:** Fotoğraflar, hasar notları ve sayaç kayıtları kullanıcı yedekleme veya karşı taraf onayı başlatana kadar yalnızca cihazda saklanır.
+- **Sunucu ve Depolama:** Türkiye'de barındırılan özel KiraKanıt sunucusu (`kirakanit.kutluhangil.dev`, TLS 1.3 / Cloudflare Tunnel, erişim kontrollü depolama ve 15 dakikalık HMAC imzalı medya bağlantıları).
 
 ## Toplanan Veri Kategorileri (Yalnız bulut yedekleme / onay paylaşımı açıldığında)
 
@@ -15,6 +15,6 @@
 | Tanılama / Kısmi IP (Yalnız ilk iki oktet) | Onay kaydı bütünlüğü | Hayır | Hayır |
 
 ## Hesap ve Veri Silme (App Store 5.1.1(v) & Google Play)
-- Uygulama içi: **Ayarlar > Hesabı ve yerel kayıtları sil**.
-- Web: `https://kirakanit.kutluhangil.dev/gizlilik`
-- Bulut kayıtları silme talebinden itibaren en geç 30 gün içinde kalıcı olarak silinir.
+- Uygulama içi: **Ayarlar > Hesabı ve yerel kayıtları sil** (cihaz ve sunucu kayıtlarını siler).
+- Web ve iletişim: `https://kirakanit.kutluhangil.dev/gizlilik` · `destek@kutluhangil.dev`
+- Silme talepleri en geç 30 gün içinde kalıcı olarak tamamlanır.

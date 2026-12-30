@@ -17,11 +17,11 @@ public struct OnboardingView: View {
                 .font(KiraKanitFont.serif(40, bold: true, relativeTo: .largeTitle))
                 .foregroundStyle(KiraKanitTokens.Colors.primary(for: scheme))
 
-            Text("Eve girerken evin halini kaydet, çıkarken kanıtın hazır olsun.")
+            Text("Eve girerken taşınmazın durumunu kaydet, çıkışta düzenli ve tarihli durum kaydın hazır olsun.")
                 .font(KiraKanitFont.serif(26, bold: false, relativeTo: .title2))
                 .foregroundStyle(KiraKanitTokens.Colors.ink(for: scheme))
 
-            Text("KiraKanıt bir hukuki belge üretmez; tarihli ve değiştirilemez kayıt tutar.")
+            Text("KiraKanıt noter tasdiki veya 5070 sayılı e-imza üretmez; HMK md. 199 kapsamında takdiri delil olarak değerlendirilebilecek, SHA-256 parmak izli tarihli durum kaydı tutar.")
                 .font(KiraKanitFont.body(14, weight: .regular, relativeTo: .body))
                 .foregroundStyle(KiraKanitTokens.Colors.muted(for: scheme))
 
@@ -324,7 +324,7 @@ public struct ComparisonPaneView: View {
 public struct SettingsView: View {
     @Bindable var store: KiraKanitStore
     var purchaseManager: PurchaseManager
-    var authManager: SupabaseAuthManager
+    var authManager: CloudAuthManager
     var uploadQueue: UploadQueueManager
     @State private var showPdfPreview = false
     @State private var showPaywall = false
@@ -336,7 +336,7 @@ public struct SettingsView: View {
     public init(
         store: KiraKanitStore,
         purchaseManager: PurchaseManager = PurchaseManager(),
-        authManager: SupabaseAuthManager = SupabaseAuthManager(),
+        authManager: CloudAuthManager = CloudAuthManager(),
         uploadQueue: UploadQueueManager = UploadQueueManager()
     ) {
         self.store = store
@@ -420,7 +420,7 @@ public struct SettingsView: View {
                            let tokenData = credential.identityToken,
                            let idToken = String(data: tokenData, encoding: .utf8) {
                             Task {
-                                await authManager.signInWithApple(idToken: idToken, nonce: nil)
+                                await authManager.signInWithApple(idToken: idToken)
                             }
                         }
                     }
@@ -434,11 +434,11 @@ public struct SettingsView: View {
             }
             Section("Hesap ve Yedekleme") {
                 LabeledContent("Depolama", value: "Önce cihaz (Yerel)")
-                LabeledContent("Bulut bölgesi", value: "AB (Frankfurt)")
+                LabeledContent("Sunucu konumu", value: "Türkiye (kirakanit.kutluhangil.dev)")
                 LabeledContent("Veri saklama", value: "Çıkıştan 3 yıl sonra sor")
             }
             Section("Gizlilik ve Hukuki Sınır") {
-                Text("KiraKanıt bir hukuki belge veya e-imza üretmez; delil olarak sunulabilecek tarihli ve SHA-256 parmak izli kayıt tutar.")
+                Text("KiraKanıt hukuki görüş, noter tasdiki veya 5070 sayılı e-imza/zaman damgası üretmez; HMK md. 199 kapsamında takdiri delil olarak değerlendirilebilecek, SHA-256 parmak izli tarihli durum kaydı tutar.")
                     .font(KiraKanitFont.body(13))
                 Link("Gizlilik Politikası ve KVKK", destination: URL(string: "https://kirakanit.kutluhangil.dev/gizlilik")!)
                 Button("Hesabı ve yerel kayıtları sil", role: .destructive) {

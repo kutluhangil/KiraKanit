@@ -6,7 +6,7 @@ public struct ApprovalAndVersionSheet: View {
     @Bindable var store: KiraKanitStore
     let report: InspectionReport
     var purchaseManager: PurchaseManager
-    var authManager: SupabaseAuthManager
+    var authManager: CloudAuthManager
     var uploadQueue: UploadQueueManager
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
@@ -24,7 +24,7 @@ public struct ApprovalAndVersionSheet: View {
         store: KiraKanitStore,
         report: InspectionReport,
         purchaseManager: PurchaseManager = PurchaseManager(),
-        authManager: SupabaseAuthManager = SupabaseAuthManager(),
+        authManager: CloudAuthManager = CloudAuthManager(),
         uploadQueue: UploadQueueManager = UploadQueueManager()
     ) {
         self.store = store
@@ -197,23 +197,18 @@ public struct ApprovalAndVersionSheet: View {
     }
 
     private func generateCloudShareLink() async {
-        guard let config = SupabaseConfig.fromEnvironment() else {
-            shareStatusMessage = SupabaseClientError.notConfigured.localizedDescription
-            return
-        }
         guard let session = authManager.session else {
-            shareStatusMessage = SupabaseClientError.notSignedIn.localizedDescription
+            shareStatusMessage = ServerClientError.notSignedIn.localizedDescription
             return
         }
         isSyncingLink = true
         shareStatusMessage = nil
         defer { isSyncingLink = false }
         do {
-            let response = try await SupabaseCloudSyncService.syncAndCreateShareLink(
+            let response = try await CloudSyncService.syncAndCreateShareLink(
                 report: report,
                 store: store,
                 uploadQueue: uploadQueue,
-                config: config,
                 session: session,
                 recipientEmail: partyEmail
             )

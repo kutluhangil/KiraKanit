@@ -31,7 +31,7 @@ public enum AppTab: String, CaseIterable, Identifiable {
 public struct RootView: View {
     @Bindable var store: KiraKanitStore
     var purchaseManager: PurchaseManager
-    var authManager: SupabaseAuthManager
+    var authManager: CloudAuthManager
     var uploadQueue: UploadQueueManager
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.colorScheme) private var scheme
@@ -41,7 +41,7 @@ public struct RootView: View {
     public init(
         store: KiraKanitStore,
         purchaseManager: PurchaseManager = PurchaseManager(),
-        authManager: SupabaseAuthManager = SupabaseAuthManager(),
+        authManager: CloudAuthManager = CloudAuthManager(),
         uploadQueue: UploadQueueManager = UploadQueueManager()
     ) {
         self.store = store

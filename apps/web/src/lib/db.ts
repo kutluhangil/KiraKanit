@@ -1,0 +1,157 @@
+import fs from "node:fs";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+let cachedDb: DatabaseSync | null = null;
+
+export function getMediaRoot(): string {
+  const dir = process.env.KIRAKANIT_MEDIA_DIR ?? "/tmp/kirakanit-media";
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+export function getDb(): DatabaseSync {
+  if (cachedDb) return cachedDb;
+
+  const dbPath = process.env.KIRAKANIT_DB_PATH ?? "/tmp/kirakanit.sqlite";
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+
+  const db = new DatabaseSync(dbPath);
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA foreign_keys = ON;
+    PRAGMA busy_timeout = 5000;
+
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      email TEXT UNIQUE,
+      apple_sub TEXT UNIQUE,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS auth_otps (
+      id TEXT PRIMARY KEY,
+      email TEXT NOT NULL,
+      otp_hash TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      used_at TEXT,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS sessions (
+      token_hash TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS properties (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      label TEXT NOT NULL,
+      address_text TEXT,
+      city TEXT,
+      floor_unit TEXT,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS reports (
+      id TEXT PRIMARY KEY,
+      property_id TEXT NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK(kind IN ('move_in', 'move_out')),
+      based_on TEXT,
+      version INTEGER NOT NULL DEFAULT 1 CHECK(version >= 1),
+      status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft', 'sent', 'approved', 'disputed', 'locked')),
+      manifest_sha256 TEXT,
+      locked_at TEXT,
+      key_count INTEGER NOT NULL DEFAULT 0,
+      fixtures_json TEXT NOT NULL DEFAULT '[]',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TRIGGER IF NOT EXISTS trg_prevent_locked_report_mutation
+    BEFORE UPDATE ON reports
+    WHEN OLD.status = 'locked' OR OLD.locked_at IS NOT NULL
+    BEGIN
+      SELECT RAISE(ABORT, 'Kilitli tutanak degistirilemez; yeni surum olusturun.');
+    END;
+
+    CREATE TABLE IF NOT EXISTS parties (
+      id TEXT PRIMARY KEY,
+      report_id TEXT NOT NULL REFERENCES reports(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      role TEXT NOT NULL CHECK(role IN ('tenant', 'landlord', 'agent')),
+      contact_hint TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS rooms (
+      id TEXT PRIMARY KEY,
+      report_id TEXT NOT NULL REFERENCES reports(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      sort INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS media (
+      id TEXT PRIMARY KEY,
+      room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+      step_key TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK(kind IN ('photo', 'video')),
+      storage_path TEXT NOT NULL,
+      sha256 TEXT NOT NULL,
+      captured_at_device TEXT NOT NULL,
+      received_at_server TEXT NOT NULL,
+      width INTEGER,
+      height INTEGER
+    );
+
+    CREATE TABLE IF NOT EXISTS damages (
+      id TEXT PRIMARY KEY,
+      media_id TEXT NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+      shape_json TEXT NOT NULL,
+      note TEXT,
+      severity TEXT NOT NULL CHECK(severity IN ('scratch', 'broken', 'stain', 'missing', 'not_working')),
+      existed_at_move_in INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS meters (
+      id TEXT PRIMARY KEY,
+      report_id TEXT NOT NULL REFERENCES reports(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK(kind IN ('electric', 'water', 'gas')),
+      value TEXT,
+      media_id TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS approvals (
+      id TEXT PRIMARY KEY,
+      report_id TEXT NOT NULL REFERENCES reports(id) ON DELETE CASCADE,
+      party_id TEXT,
+      decision TEXT NOT NULL CHECK(decision IN ('approved', 'disputed')),
+      note TEXT,
+      verified_email TEXT NOT NULL,
+      ip_prefix TEXT NOT NULL,
+      manifest_sha256 TEXT NOT NULL,
+      decided_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS report_invites (
+      id TEXT PRIMARY KEY,
+      report_id TEXT NOT NULL REFERENCES reports(id) ON DELETE CASCADE,
+      party_id TEXT,
+      token_hash TEXT NOT NULL UNIQUE,
+      otp_hash TEXT,
+      otp_expires_at TEXT,
+      recipient_email TEXT,
+      expires_at TEXT NOT NULL,
+      used_at TEXT,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_reports_property ON reports(property_id);
+    CREATE INDEX IF NOT EXISTS idx_rooms_report ON rooms(report_id);
+    CREATE INDEX IF NOT EXISTS idx_media_room ON media(room_id);
+    CREATE INDEX IF NOT EXISTS idx_invites_token ON report_invites(token_hash);
+  `);
+
+  cachedDb = db;
+  return db;
+}

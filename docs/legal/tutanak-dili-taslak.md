@@ -1,55 +1,45 @@
-# KiraKanıt — Tutanak Dili ve Hukuki Sınır Taslağı (Avukat İncelemesi İçin)
+# KiraKanıt — Tutanak Dili, Hukuki Sınırlar ve KVKK Aydınlatma Metni (v1.0)
 
-> **Durum:** Faz 0 ilk taslak. Yayın öncesinde Türkiye'de kira hukuku / bilişim hukuku alanında çalışan bir avukat tarafından gözden geçirilecektir.
+> **Durum:** 30 Aralık 2026 itibarıyla 6098 sayılı TBK, 6100 sayılı HMK, 5070 sayılı Kanun, 6502 sayılı TKHK ve 6698 sayılı KVKK (2024 değişiklikleri) taranarak kesinleştirilmiş sürüm. Ayrıntılı mevzuat analizi: [hukuki-arastirma-ve-inceleme.md](./hukuki-arastirma-ve-inceleme.md).
 
-## 1. Uygulamanın hukuki konumu (açık sınır)
+## 1. Uygulamanın Hukuki Konumu (Açık Sınır)
 
-KiraKanıt **nitelikli elektronik imza (5070 sayılı Kanun) üretmez**, **noter onaylı resmî belge oluşturmaz** ve **mahkeme nezdinde kesin geçerlilik garantisi vermez**.
+KiraKanıt **nitelikli elektronik imza (5070 sayılı Kanun) üretmez**, **5070 sayılı Kanun anlamında yetkili ESHS zaman damgası sağlamaz**, **noter onaylı resmî belge oluşturmaz** ve **mahkemede kesin delil (senet) garantisi vermez**.
 
-Uygulama yalnızca tarafların taşınmazın teslim/tahliye anındaki fiilî durumunu:
-- oda oda fotoğraf ve video ile kayıt altına almasını,
-- her medya dosyasının çekim anındaki **SHA-256 parmak izini** ve **sunucu alış zaman damgasını** saklamasını,
-- karşı tarafın doğrulanan e-posta adresi üzerinden tek kullanımlık kodla tutanağı inceleyip **"Onaylıyorum"** veya **"İtirazım var"** kaydı düşmesini,
-- onay sonrasında tutanağın kilitlenmesini ve değişikliklerin yeni sürüm olarak saklanmasını
+Uygulama; tarafların taşınmazın teslim/tahliye anındaki fiilî durumunu kendi bilgileri dâhilinde oda oda fotoğraf ve video ile kayda geçirmesini, her dosyanın **SHA-256 parmak izini** ve **sunucu alış zaman kaydını** saklamasını, karşı tarafın doğrulanan e-posta adresiyle **"Onaylıyorum"** veya **"İtirazım var"** kaydı düşmesini sağlayan **bütünlüğü doğrulanabilen tarihli durum kayıt aracıdır**.
 
-sağlayan **tarihli ve bütünlüğü doğrulanabilir dijital kayıt aracıdır**.
+## 2. İlgili Mevzuat Çerçevesi (Bilgilendirme Amaçlı)
 
-## 2. Hukuki dayanak çerçevesi (bilgilendirme amaçlı)
+- **6098 sayılı TBK md. 316 (Özenle kullanma borcu):** Kiracı kiralananı sözleşmeye uygun olarak özenle kullanmakla yükümlüdür.
+- **6098 sayılı TBK md. 334 (Kiralananın geri verilmesi):** Kiracı, sözleşmeye uygun kullanma dolayısıyla kiralananda meydana gelen **eskimelerden ve bozulmalardan (olağan yıpranma)** sorumlu değildir.
+- **6098 sayılı TBK md. 335 (Gözden geçirme ve bildirim):** Kiraya veren, geri verme sırasında taşınmazın durumunu gözden geçirmek ve kiracının sorumlu olduğu eksiklikleri **hemen yazılı olarak bildirmek** zorundadır.
+- **6100 sayılı HMK md. 198, 199, 202, 205:** Fotoğraf, görüntü ve elektronik ortamdaki veriler **belge** niteliğindedir; mahkemece **takdiri delil** veya karşı taraftan sadır olduğu ölçüde **delil başlangıcı** olarak değerlendirilebilir. Takdir yetkisi mahkemeye aittir. Taraflar bu PDF çıktısını ayrıca ıslak imzayla imzalayarak yazılı belge (HMK md. 205/1) niteliğini güçlendirebilir. Uyuşmazlık hâlinde gecikmeden Sulh Hukuk Mahkemesi'nden **delil tespiti (HMK md. 400)** talep edilebilir.
 
-- **6098 sayılı Türk Borçlar Kanunu md. 316 (Özenle kullanma ve komşulara saygı gösterme borcu):** Kiracı kiralananı sözleşmeye uygun olarak özenle kullanmakla yükümlüdür.
-- **6098 sayılı Türk Borçlar Kanunu md. 334 (Kiralananın geri verilmesi):** Kiracı kiralananı ne durumda teslim almışsa, kira sözleşmesinin bitiminde o durumda geri vermekle yükümlüdür. Sözleşmeye uygun kullanma dolayısıyla kiralananda meydana gelen **eskimelerden ve bozulmalardan (olağan yıpranma)** kiracı sorumlu değildir.
-- **6100 sayılı Hukuk Muhakemeleri Kanunu md. 199 (Belge):** Fotoğraf, ses/görüntü kayıtları ve elektronik ortamdaki veriler HMK anlamında belge/delil niteliğinde değerlendirilebilir; takdir yetkisi mahkemeye aittir.
+## 3. PDF Tutanak Standart Metinleri
 
-## 3. PDF tutanak standart metinleri
+### 3.1 Kapak Alt Notu
+> Bu belge, tarafların taşınmazın belirtilen tarihteki fiilî durumunu karşılıklı bilgi ve rızayla kayda geçirmesi amacıyla **KiraKanıt** üzerinden hazırlanmıştır. Bu kayıt bir hukuki görüş, noter tasdiki veya 5070 sayılı Kanun kapsamında nitelikli elektronik imza/zaman damgası değildir; HMK md. 199 kapsamında takdiri delil olarak sunulabilecek, SHA-256 parmak iziyle bütünlüğü doğrulanabilen tarihli bir durum kaydıdır.
 
-### 3.1 Kapak alt notu
-> Bu belge, tarafların taşınmazın belirtilen tarihteki mevcut durumunu birlikte kayda geçirmesi amacıyla **KiraKanıt** uygulaması üzerinden hazırlanmıştır. Bu kayıt bir hukuki görüş, noter tasdiki veya 5070 sayılı Kanun kapsamında nitelikli elektronik imza değildir; taraflarca uyuşmazlık halinde delil olarak sunulabilecek tarihli ve SHA-256 parmak iziyle bütünlüğü izlenebilir bir durum kaydıdır.
+### 3.2 Taraf Beyan Metni (Giriş Tutanağı)
+> Yukarıda adresi belirtilen taşınmazın, bu tutanakta yer alan oda fotoğrafları, hasar notları, sayaç endeksleri, demirbaş listesi ve anahtar adedi ile gösterilen mevcut durumda teslim edildiğini/alındığını; tüm görsellerin taşınmazın teslim durumunu belgelemek amacıyla açıkça ve hukuka uygun biçimde çekildiğini inceledim.
 
-### 3.2 Taraf beyan metni (Giriş Tutanağı)
-> Yukarıda adresi belirtilen taşınmazın, bu tutanakta yer alan oda fotoğrafları, hasar notları, sayaç endeksleri, demirbaş listesi ve anahtar adedi ile gösterilen mevcut durumda teslim edildiğini/alındığını inceledim.
+### 3.3 Taraf Beyan Metni (Çıkış Tutanağı)
+> Yukarıda adresi belirtilen taşınmazın tahliye anındaki mevcut durumunun, giriş tutanağındaki kayıtlarla karşılaştırmalı olarak bu belgede gösterildiğini inceledim. Giriş tutanağından aktarılan ve **"Girişte vardı"** olarak işaretlenen hasarların giriş kaydına dayandığını biliyorum; olağan kullanım yıpranması dışındaki iddialar için TBK md. 334–335 kapsamındaki yazılı bildirim hakları saklıdır.
 
-### 3.3 Taraf beyan metni (Çıkış Tutanağı)
-> Yukarıda adresi belirtilen taşınmazın tahliye anındaki mevcut durumunun, giriş tutanağındaki kayıtlarla karşılaştırmalı olarak bu belgede gösterildiğini inceledim. Girişte mevcut olduğu kayıtlı hasarlar ayrıca işaretlenmiştir.
-
-### 3.4 Karşı taraf web onay metni
-- **Onaylıyorum:** *"Bu tutanaktaki fotoğrafları, hasar notlarını, sayaç değerlerini ve parmak izi özetini (`manifest_sha256`) inceledim; mevcut durumu onaylıyorum."*
+### 3.4 Karşı Taraf Web Onay Metni
+- **Onaylıyorum:** *"Bu tutanaktaki fotoğrafları, hasar notlarını, sayaç değerlerini ve parmak izi özetini (`manifest_sha256`) inceledim; belirtilen durum kaydını onaylıyorum."*
 - **İtirazım var:** *"Bu tutanakta katılmadığım noktalar vardır; itiraz gerekçem aşağıda kayıtlıdır."*
 
-### 3.5 Bütünlük ve saat sapması notu (PDF son sayfası)
-- Her medya dosyası için: kısa kimlik, oda/adım, cihaz çekim zamanı, sunucu alış zamanı, SHA-256 parmak izinin ilk 16 karakteri (ve tam `manifest_sha256`).
-- Cihaz saati ile sunucu alış saati arasında 5 dakikadan fazla fark tespit edilen medya varsa: *"Uyarı: Bu kayıtta cihaz saati ile sunucu alış zamanı arasında [X] dakika fark tespit edilmiştir; sunucu alış zamanı esas alınır."*
+### 3.5 Bütünlük, Saat Sapması ve İsteğe Bağlı Islak İmza Eki (PDF Son Sayfası)
+- Her medya dosyası için: kısa kimlik, oda/adım, cihaz çekim zamanı, sunucu alış zaman kaydı, SHA-256 parmak izinin ilk 16 karakteri ve tam `manifest_sha256`.
+- Cihaz saati ile sunucu alış zamanı arasında 5 dakikadan fazla fark varsa: *"Uyarı: Bu kayıtta cihaz saati ile sunucu alış zamanı arasında [X] dakika fark tespit edilmiştir; sunucu alış zaman kaydı esas alınır."*
+- **İsteğe bağlı ıslak imza satırı:** Kiracı Ad Soyad / İmza · Kiraya Veren / Yetkili Ad Soyad / İmza · Tarih (PDF çıktısı alınarak yazılı belge gücünü artırmak isteyen taraflar için).
 
-## 4. KVKK Aydınlatma Özeti (Taslak)
+## 4. KVKK Aydınlatma Metni (6698 sayılı Kanun md. 10 & md. 11)
 
-- **Veri sorumlusu:** Kutluhan Gül (KiraKanıt).
-- **İşlenen veriler:** Taraf adları, rol bilgisi, davet/onay e-postası, taşınmaz adresi, ev içi oda fotoğrafları/videoları, sayaç değerleri, onay kaydındaki kısmi IP öneki (yalnız ilk iki oktet).
-- **Yurt dışına aktarım (KVKK md. 9):** Bulut yedekleme ve web onay paylaşımı açıldığında veriler AB (Frankfurt) bölgesindeki Supabase altyapısında şifreli ve özel erişimli depolamada saklanır. Yedekleme/paylaşım açılmadan veriler yalnız kullanıcının cihazında tutulur.
-- **Saklama ve silme:** Varsayılan saklama süresi çıkış tutanağından itibaren 3 yıldır; kullanıcı uygulama içinden veya web'den hesabını ve tüm kayıtlarını kalıcı olarak silebilir (30 gün içinde kalıcı imha).
-
-## 5. Avukata sorulacak açık sorular
-
-1. Kapak ve onay sayfasındaki "delil olarak sunulabilecek kayıt" ifadesi Tüketici Kanunu / yanıltıcı tanıtım açısından yeterince güvenli mi?
-2. Karşı taraf doğrulamasında tek kullanımlık e-posta kodu + kısmi IP öneki + `manifest_sha256` kombinasyonu HMK md. 199 kapsamında takdiri delil gücü için yeterli mi, yoksa SMS OTP de gerekli mi?
-3. v1.1'de planlanan RFC 3161 (Kamu SM / bağımsız TSA) zaman damgasının MVP'ye çekilmesi hukuken belirleyici bir fark yaratır mı?
-4. "Çıkış tutanağı"nda "girişte vardı" işaretli hasarların otomatik taşınması için ek bir kabul ibaresi gerekir mi?
-5. KVKK md. 9 kapsamında 2024 değişiklikleri (standart sözleşme / açık rıza) uyarınca AB sunucu aktarımı için hangi aydınlatma + onay kalıbı tercih edilmeli?
+- **Veri Sorumlusu:** Kutluhan Gül (KiraKanıt) · İletişim ve KVKK başvuru adresi: `destek@kutluhangil.dev`.
+- **İşlenen Kişisel Veriler:** Hesap e-postası, taraf adları ve rolleri, davet/onay e-postası, taşınmaz adresi, oda fotoğrafları/videoları, sayaç değerleri ve onay kaydındaki kısmi IP öneki (yalnız ilk iki oktet / IPv6 öneki).
+- **İşleme Amaçları ve Hukuki Sebepler (KVKK md. 5/2):** Tutanak oluşturma, yedekleme ve iki taraflı onay hizmetinin sunulması (**md. 5/2(c)** sözleşmenin kurulması ve ifası) ile teslim/tahliye anındaki durumun belgelenmesi (**md. 5/2(e)** bir hakkın tesisi, kullanılması veya korunması için zorunluluk). Reklam, profilleme veya takip yapılmaz.
+- **Veri Barındırma ve Aktarım:** Veriler varsayılan olarak kullanıcının cihazında saklanır. Bulut yedekleme veya web onay paylaşımı açıldığında veritabanı ve medya dosyaları **Türkiye'de barındırılan** KiraKanıt sunucusunda (`kirakanit.kutluhangil.dev`) erişim kontrollü ve 15 dakikalık imzalı bağlantılarla saklanır. Ağ güvenliği için Cloudflare şifreli tünel katmanı kullanılır (kalıcı depolama yapılmaz). Tek kullanımlık doğrulama kodu e-postalarının iletiminde yalnızca alıcı e-posta adresi ve 6 haneli doğrulama kodu geçici olarak e-posta iletim servisinden geçer; fotoğraf veya adres bilgisi e-posta sağlayıcısına gönderilmez.
+- **Saklama Süresi ve İmha:** Varsayılan saklama süresi çıkış tutanağından itibaren 3 yıldır. Kullanıcı uygulama içinden (**Ayarlar > Hesabı ve yerel kayıtları sil**) hesabını ve sunucu verilerini anında silebilir veya `destek@kutluhangil.dev` adresine başvurarak en geç 30 gün içinde kalıcı silme talep edebilir.
+- **İlgili Kişi Hakları (KVKK md. 11):** Verilerinizin işlenip işlenmediğini öğrenme, bilgi talep etme, işlenme amacını öğrenme, düzeltilmesini veya silinmesini/yok edilmesini isteme ve kanuna aykırı işleme hâlinde zararın giderilmesini talep etme haklarına sahipsiniz. Başvurularınız `destek@kutluhangil.dev` üzerinden en geç 30 gün içinde yanıtlanır.
