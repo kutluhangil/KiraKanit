@@ -58,6 +58,8 @@ dependencies {
     implementation(libs.datastore.preferences)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.window)
+    implementation(libs.play.billing.ktx)
+    implementation(libs.mlkit.text.recognition)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)

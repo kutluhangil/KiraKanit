@@ -37,6 +37,11 @@ supabase/.branches/
 # Secrets
 .env
 .env.*
+tunnel.env
+apps/web/deploy/.env
+apps/web/deploy/tunnel.env
+apps/ios/Local.xcconfig
+apps/android/local.properties
 *.keystore
 *.jks
 *.p8

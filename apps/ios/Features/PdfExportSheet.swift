@@ -51,6 +51,24 @@ public enum ReportPdfBuilder {
             approvalSummary = report.status.labelTR
         }
 
+        var maxDriftSeconds = 0
+        for room in report.rooms {
+            for media in room.media {
+                if let srv = media.receivedAtServer {
+                    let drift = IntegrityEngine.evaluateClockDrift(
+                        deviceEpochSeconds: Int(media.capturedAtDevice.timeIntervalSince1970),
+                        serverEpochSeconds: Int(srv.timeIntervalSince1970)
+                    )
+                    if drift.warning {
+                        maxDriftSeconds = max(maxDriftSeconds, drift.absDriftSeconds)
+                    }
+                }
+            }
+        }
+        let clockDriftNote: String? = maxDriftSeconds > 0
+            ? "Uyarı: Bu kayıtta cihaz saati ile sunucu alış zamanı arasında \(max(1, maxDriftSeconds / 60)) dakika fark tespit edilmiştir; sunucu alış zamanı esas alınır."
+            : nil
+
         let input = PdfReportInput(
             propertyLabel: report.propertyLabel,
             addressText: "\(report.addressText) \(report.floorUnit)".trimmingCharacters(in: .whitespaces),
@@ -63,6 +81,7 @@ public enum ReportPdfBuilder {
             keyCount: report.keyCount,
             manifestSha256: report.manifestSha256 ?? report.computeCurrentManifest(),
             approvalSummary: approvalSummary,
+            clockDriftNote: clockDriftNote,
             photos: photoInputs
         )
 

@@ -22,7 +22,8 @@ data class UploadJob(
     val sha256: String,
     val attemptCount: Int = 0,
     val state: UploadJobState = UploadJobState.PENDING,
-    val lastError: String? = null
+    val lastError: String? = null,
+    val serverReceivedAt: String? = null
 )
 
 fun interface MediaUploadTransport {
@@ -61,7 +62,7 @@ class UploadQueueManager(private val stateFile: File? = null) {
 
             val result = transport.upload(started)
             _jobs[i] = if (result.isSuccess) {
-                started.copy(state = UploadJobState.COMPLETED, lastError = null)
+                started.copy(state = UploadJobState.COMPLETED, lastError = null, serverReceivedAt = result.getOrNull())
             } else {
                 started.copy(state = UploadJobState.FAILED, lastError = result.exceptionOrNull()?.message ?: "Ağ hatası")
             }

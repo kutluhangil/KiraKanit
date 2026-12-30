@@ -33,12 +33,36 @@ export function randomTokenHex(byteLength = 24): string {
     .join("");
 }
 
-export function jsonResponse(body: unknown, status = 200): Response {
+export function corsHeaders(req?: Request): Record<string, string> {
+  const allowedBase = (Deno.env.get("KIRAKANIT_WEB_BASE_URL") ?? "https://kirakanit.kutluhangil.dev").replace(/\/$/, "");
+  const origin = req?.headers.get("origin") ?? "";
+  const allowedOrigin =
+    origin === allowedBase || origin === "http://localhost:3000"
+      ? origin
+      : allowedBase;
+
+  return {
+    "access-control-allow-origin": allowedOrigin,
+    "access-control-allow-methods": "GET, POST, OPTIONS",
+    "access-control-allow-headers": "authorization, x-client-info, apikey, content-type",
+    "vary": "Origin",
+  };
+}
+
+export function corsPreflightResponse(req: Request): Response {
+  return new Response(null, {
+    status: 204,
+    headers: corsHeaders(req),
+  });
+}
+
+export function jsonResponse(body: unknown, status = 200, req?: Request): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
       "content-type": "application/json; charset=utf-8",
       "cache-control": "no-store",
+      ...corsHeaders(req),
     },
   });
 }

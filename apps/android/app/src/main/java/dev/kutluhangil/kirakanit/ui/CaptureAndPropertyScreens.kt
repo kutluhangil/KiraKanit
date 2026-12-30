@@ -1,6 +1,8 @@
 package dev.kutluhangil.kirakanit.ui
 
+import android.content.Intent
 import android.net.Uri
+import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -106,6 +108,7 @@ fun GuidedCaptureScreen(
     var stepIndex by remember { mutableIntStateOf(0) }
     val step = steps[stepIndex.coerceIn(0, steps.lastIndex)]
     var pendingPhotoFile by remember { mutableStateOf<File?>(null) }
+    var pendingVideoFile by remember { mutableStateOf<File?>(null) }
 
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         val file = pendingPhotoFile
@@ -113,6 +116,18 @@ fun GuidedCaptureScreen(
             val bytes = file.readBytes()
             if (bytes.isNotEmpty()) {
                 onCaptureStep(step.key, bytes, "photo")
+                if (stepIndex < steps.lastIndex) stepIndex += 1
+            }
+            file.delete()
+        }
+    }
+
+    val videoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val file = pendingVideoFile
+        if (result.resultCode == android.app.Activity.RESULT_OK && file != null && file.exists()) {
+            val bytes = file.readBytes()
+            if (bytes.isNotEmpty()) {
+                onCaptureStep(step.key, bytes, "video")
                 if (stepIndex < steps.lastIndex) stepIndex += 1
             }
             file.delete()
@@ -211,7 +226,7 @@ fun GuidedCaptureScreen(
                 }
 
                 Text(
-                    text = "Çekilenler: ${room.media.size} fotoğraf",
+                    text = "Çekilenler: ${room.media.size} medya (video en fazla 60 sn)",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -232,7 +247,26 @@ fun GuidedCaptureScreen(
                         },
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Kamera")
+                        Text("Foto")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            runCatching {
+                                val tmp = File(context.cacheDir, "video_${System.currentTimeMillis()}.mp4")
+                                pendingVideoFile = tmp
+                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", tmp)
+                                val intent = Intent(MediaStore.ACTION_VIDEO_CAPTURE).apply {
+                                    putExtra(MediaStore.EXTRA_OUTPUT, uri)
+                                    putExtra(MediaStore.EXTRA_DURATION_LIMIT, 60) // A4: video <= 60 sn
+                                    putExtra(MediaStore.EXTRA_VIDEO_QUALITY, 0)
+                                    addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                                }
+                                videoLauncher.launch(intent)
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Video")
                     }
                     OutlinedButton(
                         onClick = {

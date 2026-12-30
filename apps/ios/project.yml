@@ -50,8 +50,11 @@ targets:
         NSCameraUsageDescription: "Oda fotoğrafı, video ve sayaç çekimi için kamera erişimi gerekir."
         NSPhotoLibraryUsageDescription: "Mevcut daire fotoğraflarını tutanağa eklemek için fotoğraf arşivi erişimi gerekir."
         NSLocationWhenInUseUsageDescription: "İsteğe bağlı olarak tutanağa yalnız il/ilçe düzeyinde konum bilgisi eklemek için kullanılır."
+        SUPABASE_URL: "$(SUPABASE_URL)"
+        SUPABASE_ANON_KEY: "$(SUPABASE_ANON_KEY)"
     settings:
       base:
+        DEVELOPMENT_TEAM: 524A9HK5YP
         PRODUCT_BUNDLE_IDENTIFIER: dev.kutluhangil.kirakanit
         SWIFT_VERSION: "6.0"
         SWIFT_STRICT_CONCURRENCY: complete

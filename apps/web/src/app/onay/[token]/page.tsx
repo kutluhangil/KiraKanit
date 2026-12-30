@@ -87,16 +87,30 @@ function demoViewModel(): ViewModel {
   };
 }
 
+interface RemoteMeter {
+  kind: "electric" | "water" | "gas" | string;
+  value: string | null;
+}
+
+const METER_META: Record<string, { label: string; unit: string }> = {
+  electric: { label: "Elektrik", unit: "kWh" },
+  water: { label: "Su", unit: "m³" },
+  gas: { label: "Doğalgaz", unit: "m³" },
+};
+
 async function fetchLiveReport(token: string): Promise<{ data?: ViewModel; error?: string }> {
   const supabaseUrl = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.SUPABASE_ANON_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!supabaseUrl) {
     return { error: "Sunucu bağlantısı (SUPABASE_URL) henüz yapılandırılmadı." };
   }
 
   try {
+    const headers: Record<string, string> = {};
+    if (anonKey) headers["apikey"] = anonKey;
     const res = await fetch(
       `${supabaseUrl}/functions/v1/report-approve?token=${encodeURIComponent(token)}`,
-      { cache: "no-store" }
+      { cache: "no-store", headers }
     );
     if (!res.ok) {
       const errJson = await res.json().catch(() => ({}));
@@ -136,7 +150,15 @@ async function fetchLiveReport(token: string): Promise<{ data?: ViewModel; error
             notes,
           };
         }),
-        meters: [],
+        meters: ((payload.meters ?? []) as RemoteMeter[])
+          .filter((m) => Boolean(m.value && m.value.trim().length > 0))
+          .map((m) => {
+            const meta = METER_META[m.kind] ?? { label: m.kind, unit: "" };
+            return {
+              kind: meta.label,
+              value: meta.unit ? `${m.value} ${meta.unit}` : String(m.value),
+            };
+          }),
         approvals: payload.approvals ?? [],
       },
     };

@@ -37,7 +37,7 @@ export function ApprovalClient({
         setMessage("Örnek mod: doğrulama kodu olarak 123456 girebilirsiniz.");
         return;
       }
-      const res = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/report-otp`, {
+      const res = await fetch("/api/otp", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ token, email }),
@@ -74,7 +74,7 @@ export function ApprovalClient({
         );
         return;
       }
-      const res = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/report-approve`, {
+      const res = await fetch("/api/approve", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ token, email, otp, decision, note: disputeNote }),

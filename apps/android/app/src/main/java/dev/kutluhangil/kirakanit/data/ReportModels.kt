@@ -37,7 +37,20 @@ data class MediaRecord(
     val kind: String = "photo",
     val sha256: String,
     val capturedAtIsoUtc: String = "2026-03-03T07:42:00Z",
+    val receivedAtServerIsoUtc: String? = null,
     val uploaded: Boolean = false
+)
+
+@Serializable
+data class ApprovalRecord(
+    val id: String,
+    val partyName: String,
+    val decision: String,
+    val note: String? = null,
+    val verifiedEmail: String,
+    val ipPrefix: String,
+    val manifestSha256: String,
+    val decidedAtIsoUtc: String
 )
 
 @Serializable
@@ -64,6 +77,7 @@ data class MeterReading(
 @Serializable
 data class InspectionReport(
     val id: String,
+    val propertyId: String = "00000000-0000-0000-0000-000000000000",
     val propertyLabel: String,
     val addressText: String,
     val city: String = "İstanbul",
@@ -78,6 +92,7 @@ data class InspectionReport(
     val meters: List<MeterReading> = MeterKind.entries.map { MeterReading(it) },
     val fixtures: List<String> = emptyList(),
     val keyCount: Int = 2,
+    val approvals: List<ApprovalRecord> = emptyList(),
     val manifestSha256: String = ""
 ) {
     val completedRoomCount: Int get() = rooms.count { it.isCompleted }

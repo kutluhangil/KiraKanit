@@ -117,6 +117,9 @@ class ReportModelsTest {
         )
         assertNotNull(locked)
         assertEquals(ReportStatus.LOCKED, locked!!.status)
+        assertEquals(1, locked.approvals.size)
+        assertEquals("88.241", locked.approvals.first().ipPrefix)
+        assertEquals("mehmet@ornek.tr", locked.approvals.first().verifiedEmail)
         // Mutating locked report must fail
         assertEquals(null, repo.addCustomRoom(v1.id, "Depo"))
 

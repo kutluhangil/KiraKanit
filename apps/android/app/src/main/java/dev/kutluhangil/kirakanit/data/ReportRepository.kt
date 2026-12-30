@@ -46,6 +46,30 @@ class ReportRepository(
         mediaDir?.listFiles()?.forEach { it.delete() }
     }
 
+    fun mediaFileFor(media: MediaRecord): File? {
+        val dir = mediaDir ?: return null
+        val ext = if (media.kind == "video") "mp4" else "jpg"
+        return File(dir, "${media.id}.$ext").takeIf { it.exists() }
+    }
+
+    fun markMediaUploaded(reportId: String, mediaId: String, serverReceivedAtIsoUtc: String): InspectionReport? {
+        val rIdx = _reports.indexOfFirst { it.id == reportId }
+        if (rIdx < 0) return null
+        val report = _reports[rIdx]
+        val updatedRooms = report.rooms.map { rm ->
+            rm.copy(
+                media = rm.media.map { m ->
+                    if (m.id == mediaId) m.copy(uploaded = true, receivedAtServerIsoUtc = serverReceivedAtIsoUtc)
+                    else m
+                }
+            )
+        }
+        val updated = report.copy(rooms = updatedRooms)
+        _reports[rIdx] = updated
+        persist()
+        return updated
+    }
+
     fun createPropertyReport(
         label: String,
         addressText: String,
@@ -66,6 +90,7 @@ class ReportRepository(
         }
         val base = InspectionReport(
             id = UUID.randomUUID().toString(),
+            propertyId = UUID.randomUUID().toString(),
             propertyLabel = label.trim(),
             addressText = addressText.trim(),
             city = city.trim().ifEmpty { "İstanbul" },
@@ -206,13 +231,24 @@ class ReportRepository(
         val report = _reports[rIdx]
         val manifest = report.computeManifestSha256()
         val ipPrefix = IntegrityEngine.extractIpPrefix(ipAddress)
+        require(ipPrefix.isNotEmpty() && verifiedEmail.contains("@"))
+        val approval = ApprovalRecord(
+            id = UUID.randomUUID().toString(),
+            partyName = partyName.trim(),
+            decision = decision,
+            note = note?.trim()?.ifBlank { null },
+            verifiedEmail = verifiedEmail.trim().lowercase(),
+            ipPrefix = ipPrefix,
+            manifestSha256 = manifest,
+            decidedAtIsoUtc = Instant.now().toString()
+        )
         val nextStatus = if (decision == "approved") ReportStatus.LOCKED else ReportStatus.DISPUTED
         val updated = report.copy(
             status = nextStatus,
-            manifestSha256 = manifest
+            manifestSha256 = manifest,
+            approvals = report.approvals + approval
         )
         _reports[rIdx] = updated
-        require(ipPrefix.isNotEmpty() && verifiedEmail.contains("@"))
         persist()
         return updated
     }
@@ -222,7 +258,8 @@ class ReportRepository(
         val nextBase = source.copy(
             id = UUID.randomUUID().toString(),
             version = source.version + 1,
-            status = ReportStatus.DRAFT
+            status = ReportStatus.DRAFT,
+            approvals = emptyList()
         )
         val next = nextBase.copy(manifestSha256 = nextBase.computeManifestSha256())
         _reports.add(0, next)

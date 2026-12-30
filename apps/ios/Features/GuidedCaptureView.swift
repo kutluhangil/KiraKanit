@@ -6,6 +6,8 @@ public struct GuidedCaptureView: View {
     @Bindable var store: KiraKanitStore
     let reportId: String
     let roomId: String
+    var uploadQueue: UploadQueueManager?
+    var authManager: SupabaseAuthManager?
     var onAnnotateLastPhoto: ((MediaRecord) -> Void)?
 
     @Environment(\.dismiss) private var dismiss
@@ -26,11 +28,15 @@ public struct GuidedCaptureView: View {
         store: KiraKanitStore,
         reportId: String,
         roomId: String,
+        uploadQueue: UploadQueueManager? = nil,
+        authManager: SupabaseAuthManager? = nil,
         onAnnotateLastPhoto: ((MediaRecord) -> Void)? = nil
     ) {
         self.store = store
         self.reportId = reportId
         self.roomId = roomId
+        self.uploadQueue = uploadQueue
+        self.authManager = authManager
         self.onAnnotateLastPhoto = onAnnotateLastPhoto
     }
 
@@ -340,6 +346,30 @@ public struct GuidedCaptureView: View {
         ) {
             lastCaptured = saved
             captureFeedbackTrigger += 1
+            if let district = locationProvider.cityDistrictSummary,
+               !district.isEmpty,
+               let rIdx = store.reports.firstIndex(where: { $0.id == reportId }),
+               store.reports[rIdx].city.isEmpty {
+                store.reports[rIdx].city = district
+                store.save()
+            }
+            if let queue = uploadQueue {
+                queue.enqueue(reportId: reportId, media: saved)
+                if let config = SupabaseConfig.fromEnvironment(),
+                   let session = authManager?.session {
+                    let transport = SupabaseStorageTransport(
+                        config: config,
+                        ownerId: session.userId,
+                        accessToken: session.accessToken,
+                        mediaDirectoryURL: store.mediaDirectoryURL
+                    )
+                    Task {
+                        await queue.processQueue(using: transport) { job, serverDate in
+                            store.markMediaUploaded(reportId: job.reportId, mediaId: job.mediaId, serverReceivedAt: serverDate)
+                        }
+                    }
+                }
+            }
             if currentStepIndex < steps.count - 1 {
                 currentStepIndex += 1
             }

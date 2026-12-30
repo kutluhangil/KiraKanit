@@ -5,6 +5,9 @@ import SwiftUI
 public struct ApprovalAndVersionSheet: View {
     @Bindable var store: KiraKanitStore
     let report: InspectionReport
+    var purchaseManager: PurchaseManager
+    var authManager: SupabaseAuthManager
+    var uploadQueue: UploadQueueManager
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
 
@@ -13,10 +16,26 @@ public struct ApprovalAndVersionSheet: View {
     @State private var disputeNote = ""
     @State private var lockBounce = 0
     @State private var shareURL: String?
+    @State private var shareStatusMessage: String?
+    @State private var isSyncingLink = false
+    @State private var showPaywall = false
 
-    public init(store: KiraKanitStore, report: InspectionReport) {
+    public init(
+        store: KiraKanitStore,
+        report: InspectionReport,
+        purchaseManager: PurchaseManager = PurchaseManager(),
+        authManager: SupabaseAuthManager = SupabaseAuthManager(),
+        uploadQueue: UploadQueueManager = UploadQueueManager()
+    ) {
         self.store = store
         self.report = report
+        self.purchaseManager = purchaseManager
+        self.authManager = authManager
+        self.uploadQueue = uploadQueue
+    }
+
+    private var isDemoReport: Bool {
+        report.id == "demo-kadikoy-giris"
     }
 
     public var body: some View {
@@ -50,13 +69,55 @@ public struct ApprovalAndVersionSheet: View {
                 }
 
                 Section("Karşı Tarafa Web Bağlantısı") {
-                    let link = shareURL ?? "https://kirakanit.kutluhangil.dev/onay/\(report.id)"
-                    ShareLink(item: URL(string: link) ?? URL(string: "https://kirakanit.kutluhangil.dev")!) {
-                        Label("Onay bağlantısını paylaş", systemImage: "square.and.arrow.up")
+                    if isDemoReport {
+                        let demoURL = URL(string: "https://kirakanit.kutluhangil.dev/onay/demo")!
+                        ShareLink(item: demoURL) {
+                            Label("Örnek web onay bağlantısını paylaş", systemImage: "square.and.arrow.up")
+                        }
+                        Text("Örnek tutanak için demo önizleme bağlantısı paylaşılır. Kendi mülkünüzde güvenli tek kullanımlık davet bağlantısı üretilir.")
+                            .font(KiraKanitFont.body(12.5))
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Button {
+                            if !purchaseManager.canExportOrShare(isDemoReport: false) {
+                                showPaywall = true
+                                return
+                            }
+                            Task { await generateCloudShareLink() }
+                        } label: {
+                            HStack {
+                                Label(
+                                    isSyncingLink ? "Buluta yükleniyor..." : "Güvenli onay bağlantısı oluştur",
+                                    systemImage: "link.badge.plus"
+                                )
+                                if isSyncingLink {
+                                    Spacer()
+                                    ProgressView()
+                                }
+                            }
+                        }
+                        .disabled(isSyncingLink)
+
+                        if let link = shareURL, let url = URL(string: link) {
+                            ShareLink(item: url) {
+                                Label("Oluşturulan bağlantıyı paylaş", systemImage: "square.and.arrow.up")
+                            }
+                            Text(link)
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                        }
+
+                        if let msg = shareStatusMessage {
+                            Text(msg)
+                                .font(KiraKanitFont.body(12.5))
+                                .foregroundStyle(KiraKanitTokens.Colors.pendingText(for: scheme))
+                        }
+
+                        Text("Karşı taraf uygulama indirmeden web üzerinden tek kullanımlık e-posta koduyla onaylar veya itiraz notu ekler.")
+                            .font(KiraKanitFont.body(12.5))
+                            .foregroundStyle(.secondary)
                     }
-                    Text("Karşı taraf uygulama indirmeden web üzerinden tek kullanımlık e-posta koduyla onaylar veya itiraz notu ekler.")
-                        .font(KiraKanitFont.body(12.5))
-                        .foregroundStyle(.secondary)
                 }
 
                 if report.status == .locked {
@@ -129,6 +190,37 @@ public struct ApprovalAndVersionSheet: View {
                     Button("Kapat") { dismiss() }
                 }
             }
+            .sheet(isPresented: $showPaywall) {
+                PaywallSheet(purchaseManager: purchaseManager)
+            }
+        }
+    }
+
+    private func generateCloudShareLink() async {
+        guard let config = SupabaseConfig.fromEnvironment() else {
+            shareStatusMessage = SupabaseClientError.notConfigured.localizedDescription
+            return
+        }
+        guard let session = authManager.session else {
+            shareStatusMessage = SupabaseClientError.notSignedIn.localizedDescription
+            return
+        }
+        isSyncingLink = true
+        shareStatusMessage = nil
+        defer { isSyncingLink = false }
+        do {
+            let response = try await SupabaseCloudSyncService.syncAndCreateShareLink(
+                report: report,
+                store: store,
+                uploadQueue: uploadQueue,
+                config: config,
+                session: session,
+                recipientEmail: partyEmail
+            )
+            shareURL = response.share_url
+            shareStatusMessage = "Davet bağlantısı oluşturuldu (7 gün geçerli)."
+        } catch {
+            shareStatusMessage = error.localizedDescription
         }
     }
 }

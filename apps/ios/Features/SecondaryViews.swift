@@ -1,3 +1,4 @@
+import AuthenticationServices
 import KiraKanitCore
 import SwiftUI
 
@@ -322,13 +323,26 @@ public struct ComparisonPaneView: View {
 
 public struct SettingsView: View {
     @Bindable var store: KiraKanitStore
-    @State private var purchaseManager = PurchaseManager()
+    var purchaseManager: PurchaseManager
+    var authManager: SupabaseAuthManager
+    var uploadQueue: UploadQueueManager
     @State private var showPdfPreview = false
     @State private var showPaywall = false
     @State private var showDeleteConfirm = false
+    @State private var authEmail = ""
+    @State private var authOtp = ""
+    @State private var otpRequested = false
 
-    public init(store: KiraKanitStore) {
+    public init(
+        store: KiraKanitStore,
+        purchaseManager: PurchaseManager = PurchaseManager(),
+        authManager: SupabaseAuthManager = SupabaseAuthManager(),
+        uploadQueue: UploadQueueManager = UploadQueueManager()
+    ) {
         self.store = store
+        self.purchaseManager = purchaseManager
+        self.authManager = authManager
+        self.uploadQueue = uploadQueue
     }
 
     public var body: some View {
@@ -336,7 +350,12 @@ public struct SettingsView: View {
             Section("Tutanak ve Satın Alma") {
                 if let report = store.activeReport {
                     Button {
-                        showPdfPreview = true
+                        let isDemo = report.id == "demo-kadikoy-giris"
+                        if purchaseManager.canExportOrShare(isDemoReport: isDemo) {
+                            showPdfPreview = true
+                        } else {
+                            showPaywall = true
+                        }
                     } label: {
                         Label("PDF tutanak önizle ve dışa aktar", systemImage: "doc.richtext")
                     }
@@ -358,6 +377,61 @@ public struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            Section("Bulut Hesabı (Yedekleme ve Web Onayı)") {
+                if let session = authManager.session {
+                    LabeledContent("Hesap", value: session.email)
+                    LabeledContent("Bekleyen yükleme", value: "\(uploadQueue.pendingCount)")
+                    Button("Oturumu kapat", role: .destructive) {
+                        authManager.signOut()
+                    }
+                } else {
+                    TextField("E-posta adresiniz", text: $authEmail)
+                        .keyboardType(.emailAddress)
+                        .textInputAutocapitalization(.never)
+                    if !otpRequested {
+                        Button("Tek kullanımlık giriş kodu gönder") {
+                            Task {
+                                await authManager.sendEmailOtp(email: authEmail)
+                                if authManager.statusMessage?.contains("gönderildi") == true {
+                                    otpRequested = true
+                                }
+                            }
+                        }
+                        .disabled(authManager.isBusy || !authEmail.contains("@"))
+                    } else {
+                        TextField("6 haneli kod", text: $authOtp)
+                            .keyboardType(.numberPad)
+                        Button("Girişi doğrula") {
+                            Task {
+                                await authManager.verifyEmailOtp(email: authEmail, code: authOtp)
+                                if authManager.isSignedIn {
+                                    otpRequested = false
+                                    authOtp = ""
+                                }
+                            }
+                        }
+                        .disabled(authManager.isBusy || authOtp.count < 6)
+                    }
+                    SignInWithAppleButton(.signIn) { request in
+                        request.requestedScopes = [.email, .fullName]
+                    } onCompletion: { result in
+                        if case .success(let auth) = result,
+                           let credential = auth.credential as? ASAuthorizationAppleIDCredential,
+                           let tokenData = credential.identityToken,
+                           let idToken = String(data: tokenData, encoding: .utf8) {
+                            Task {
+                                await authManager.signInWithApple(idToken: idToken, nonce: nil)
+                            }
+                        }
+                    }
+                    .frame(height: 44)
+                }
+                if let status = authManager.statusMessage {
+                    Text(status)
+                        .font(KiraKanitFont.body(12.5))
+                        .foregroundStyle(.secondary)
+                }
+            }
             Section("Hesap ve Yedekleme") {
                 LabeledContent("Depolama", value: "Önce cihaz (Yerel)")
                 LabeledContent("Bulut bölgesi", value: "AB (Frankfurt)")
@@ -366,6 +440,7 @@ public struct SettingsView: View {
             Section("Gizlilik ve Hukuki Sınır") {
                 Text("KiraKanıt bir hukuki belge veya e-imza üretmez; delil olarak sunulabilecek tarihli ve SHA-256 parmak izli kayıt tutar.")
                     .font(KiraKanitFont.body(13))
+                Link("Gizlilik Politikası ve KVKK", destination: URL(string: "https://kirakanit.kutluhangil.dev/gizlilik")!)
                 Button("Hesabı ve yerel kayıtları sil", role: .destructive) {
                     showDeleteConfirm = true
                 }
@@ -383,12 +458,14 @@ public struct SettingsView: View {
         .alert("Tüm kayıtlar silinsin mi?", isPresented: $showDeleteConfirm) {
             Button("Vazgeç", role: .cancel) {}
             Button("Sil", role: .destructive) {
-                store.reports = []
-                store.selectedReportId = nil
-                store.save()
+                Task {
+                    _ = await authManager.deleteCloudAccount()
+                    store.deleteAllLocalData()
+                    uploadQueue.clearAll()
+                }
             }
         } message: {
-            Text("Cihazdaki tüm tutanaklar silinir. Bulut yedekleri için hesap silme isteği 30 gün içinde kalıcı olarak işlenir.")
+            Text("Cihazdaki tüm tutanaklar silinir. Bulut hesabınız açıksa sunucu kayıtları da kalıcı olarak kaldırılır.")
         }
     }
 }

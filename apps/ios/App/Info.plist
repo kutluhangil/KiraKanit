@@ -26,6 +26,10 @@
 	<string>İsteğe bağlı olarak tutanağa yalnız il/ilçe düzeyinde konum bilgisi eklemek için kullanılır.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Mevcut daire fotoğraflarını tutanağa eklemek için fotoğraf arşivi erişimi gerekir.</string>
+	<key>SUPABASE_ANON_KEY</key>
+	<string>$(SUPABASE_ANON_KEY)</string>
+	<key>SUPABASE_URL</key>
+	<string>$(SUPABASE_URL)</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>source_serif_4_600.ttf</string>

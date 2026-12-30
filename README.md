@@ -94,8 +94,8 @@ flowchart LR
 |---|---|---|
 | **iOS App** | `apps/ios/Features/` | `RootView` (TabView / `NavigationSplitView`), `ReportOverviewView`, `PropertyFormView`, `GuidedCaptureView`, `DamageAnnotationView`, `DamagesAndMetersView`, `ComparisonPaneView`, `ApprovalAndVersionSheet`, `PdfPreviewSheet`, `PaywallSheet` |
 | **Android App** | `apps/android/app/` | `MainActivity` (adaptive rail / bottom bar + `FoldingFeature`), `PropertyFormScreen`, `GuidedCaptureScreen`, `DamageAnnotationScreen`, `DamagesAndMetersScreen`, `ApprovalAndVersionScreen`, `AndroidPdfReportExporter` (`FileProvider`) |
-| **Web Approval** | `apps/web/src/app/` | `/` overview, `/onay/[token]` live signed-URL review + email OTP approval (`/onay/demo` works offline), `/gizlilik` KVKK privacy & deletion notice |
-| **Supabase** | `supabase/functions/` | `report-share`, `report-otp`, `report-approve` + `0001_initial_schema.sql` (10 RLS tables, immutability trigger, private `report-media` bucket) |
+| **Web Approval** | `apps/web/src/app/` | `/` overview, `/health`, `/onay/[token]` live signed-URL review + email OTP approval via `/api/otp` & `/api/approve` (`/onay/demo` works offline), `/gizlilik` KVKK privacy & deletion notice |
+| **Supabase** | `supabase/functions/` | `report-share`, `report-otp`, `report-approve`, `account-delete` + `0001_initial_schema.sql` (10 RLS tables, immutability trigger, private `report-media` bucket) |
 
 <img src="docs/media/divider.svg" width="100%" alt="">
 
@@ -104,10 +104,11 @@ flowchart LR
 | Layer | Status |
 |---|---|
 | Shared tokens, strings & 18 integrity vectors | Complete — generated cleanly for iOS and Android (`node tools/validate-integrity.mjs`) |
-| iOS app (`KiraKanitCore`, `KiraKanitTests`, `KiraKanitUITests`) | Complete — 3 package tests, 8 app tests, and 1 end-to-end XCUITest passing on `iPhone Duo` (Xcode 27.3 / iOS 27.1) |
-| Android app (`:core:integrity`, `:app`, `WorkManager`, `FoldingFeature`) | Complete — unit tests and debug APK build passing (AGP 9.4.1 / Kotlin 2.4.21) |
-| Web approval & privacy app (`apps/web`) | Complete — Next.js 16 standalone production build + `Dockerfile` / `docker-compose.yml` for Cloudflare Tunnel |
-| External pre-launch steps | Pending — lawyer review of [tutanak-dili-taslak.md](docs/legal/tutanak-dili-taslak.md), provisioning Frankfurt Supabase + `RESEND_API_KEY`, deploying `apps/web` to `macmini-server`, and setting StoreKit / Play Console TL pricing |
+| iOS app (`KiraKanitCore`, `KiraKanitTests`, `KiraKanitUITests`) | Complete — Keychain Supabase Auth (Email OTP + Sign in with Apple), cloud sync & share link, StoreKit 2 paywall enforcement, clock-drift PDF note, district geocoding, 3 package tests, 8 app tests, and XCUITest passing on `iPhone Duo` |
+| Android app (`:core:integrity`, `:app`, `WorkManager`, `FoldingFeature`) | Complete — multi-page photo/font PDF exporter, ML Kit meter OCR, ≤60 s video capture, Play Billing KTX, Supabase Auth/sync, real comparison/annotation bitmaps, unit tests and debug APK passing |
+| Web approval & privacy app (`apps/web`) | Live — deployed on `macmini-server` via Docker + Cloudflare Tunnel at `https://kirakanit.kutluhangil.dev` (`/health`, `/gizlilik`, `/onay/[token]`) |
+| Supabase EU Frankfurt (`rjwtpyvqhucvxyrzvwmm`) | Live — `0001_initial_schema.sql` applied and 4 Edge Functions deployed (`report-share`, `report-otp`, `report-approve`, `account-delete`) |
+| Remaining external steps | Lawyer review of [tutanak-dili-taslak.md](docs/legal/tutanak-dili-taslak.md), setting `RESEND_API_KEY` secret in Supabase for live OTP mail delivery, and App Store / Play Console TL pricing + submission |
 
 <img src="docs/media/divider.svg" width="100%" alt="">
 

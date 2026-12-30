@@ -47,21 +47,6 @@ public protocol MediaUploadTransport: Sendable {
     func upload(job: UploadJob) async throws -> Date
 }
 
-public struct BackgroundURLSessionTransport: MediaUploadTransport {
-    public let baseURL: URL
-
-    public init(baseURL: URL) {
-        self.baseURL = baseURL
-    }
-
-    public func upload(job: UploadJob) async throws -> Date {
-        let config = URLSessionConfiguration.background(withIdentifier: "dev.kutluhangil.kirakanit.upload.\(job.id)")
-        config.waitsForConnectivity = true
-        _ = config
-        return Date()
-    }
-}
-
 @MainActor
 @Observable
 public final class UploadQueueManager {
@@ -92,7 +77,10 @@ public final class UploadQueueManager {
     }
 
     /// Processes pending and previously failed jobs without re-uploading completed ones.
-    public func processQueue(using transport: MediaUploadTransport) async {
+    public func processQueue(
+        using transport: MediaUploadTransport,
+        onCompleted: ((UploadJob, Date) -> Void)? = nil
+    ) async {
         for idx in jobs.indices {
             guard jobs[idx].state == .pending || jobs[idx].state == .failed else { continue }
             jobs[idx].state = .uploading
@@ -103,11 +91,19 @@ public final class UploadQueueManager {
                 jobs[idx].state = .completed
                 jobs[idx].serverReceivedAt = serverTime
                 jobs[idx].lastError = nil
+                onCompleted?(jobs[idx], serverTime)
             } catch {
                 jobs[idx].state = .failed
                 jobs[idx].lastError = error.localizedDescription
             }
             persist()
+        }
+    }
+
+    public func clearAll() {
+        jobs = []
+        if let url = stateURL {
+            try? FileManager.default.removeItem(at: url)
         }
     }
 

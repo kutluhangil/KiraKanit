@@ -165,6 +165,7 @@ public struct ApprovalRecord: Identifiable, Codable, Equatable, Sendable {
 
 public struct InspectionReport: Identifiable, Codable, Equatable, Sendable {
     public let id: String
+    public var propertyId: String
     public var propertyLabel: String
     public var addressText: String
     public var city: String
@@ -217,6 +218,7 @@ public struct InspectionReport: Identifiable, Codable, Equatable, Sendable {
 
     public init(
         id: String = UUID().uuidString,
+        propertyId: String = UUID().uuidString,
         propertyLabel: String,
         addressText: String,
         city: String = "İstanbul",
@@ -236,6 +238,7 @@ public struct InspectionReport: Identifiable, Codable, Equatable, Sendable {
         approvals: [ApprovalRecord] = []
     ) {
         self.id = id
+        self.propertyId = propertyId
         self.propertyLabel = propertyLabel
         self.addressText = addressText
         self.city = city
@@ -307,6 +310,38 @@ public final class KiraKanitStore {
         let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
         return dir.appendingPathComponent("kirakanit-store-v1.json")
+    }
+
+    public static func defaultUploadQueueURL() -> URL {
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return dir.appendingPathComponent("kirakanit-upload-queue-v1.json")
+    }
+
+    public func markMediaUploaded(reportId: String, mediaId: String, serverReceivedAt: Date) {
+        guard let rIdx = reports.firstIndex(where: { $0.id == reportId }) else { return }
+        for rmIdx in reports[rIdx].rooms.indices {
+            if let mIdx = reports[rIdx].rooms[rmIdx].media.firstIndex(where: { $0.id == mediaId }) {
+                reports[rIdx].rooms[rmIdx].media[mIdx].uploaded = true
+                reports[rIdx].rooms[rmIdx].media[mIdx].receivedAtServer = serverReceivedAt
+                save()
+                return
+            }
+        }
+    }
+
+    public func deleteAllLocalData() {
+        reports = []
+        selectedReportId = nil
+        selectedRoomId = nil
+        if let url = storageURL {
+            try? FileManager.default.removeItem(at: url)
+        }
+        if let files = try? FileManager.default.contentsOfDirectory(at: mediaDirectoryURL, includingPropertiesForKeys: nil) {
+            for f in files {
+                try? FileManager.default.removeItem(at: f)
+            }
+        }
     }
 
     public var mediaDirectoryURL: URL {

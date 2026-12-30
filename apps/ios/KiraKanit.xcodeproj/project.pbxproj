@@ -301,6 +301,9 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 2730;
 				TargetAttributes = {
+					3F37D5878C33186F79F30741 = {
+						DevelopmentTeam = 524A9HK5YP;
+					};
 					5E60995ECB77FDB02A0CCFAF = {
 						TestTargetID = 3F37D5878C33186F79F30741;
 					};
@@ -431,6 +434,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				DEVELOPMENT_TEAM = 524A9HK5YP;
 				INFOPLIST_FILE = App/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -449,6 +453,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				DEVELOPMENT_TEAM = 524A9HK5YP;
 				INFOPLIST_FILE = App/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

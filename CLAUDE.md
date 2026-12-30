@@ -4,9 +4,10 @@
 KiraKanıt: Çift onaylı kira teslim tutanağı (iOS SwiftUI Liquid Glass + Android Jetpack Compose Material 3 Expressive + Web onay görünümü). Plan: `./kirakanit-plan.md` (tek doğruluk kaynağı).
 
 ## Git kuralları (kalıcı, tüm projeler)
-- git commit ve git push YAPMA (Kutluhan açıkça izin vermedikçe).
+- Her fazın sonunda ve iş bitince kontroller (lint, tip, test, derleme) geçtiyse `git commit` ve `git push`'u sormadan yap; yaptığını tek satırla bildir.
+- Commit öncesi sır taraması yap; zorla push (`--force`) yok.
 - Branch AÇMA (`git branch` / `git checkout -b` yok). Mevcut `main` branch'inde çalış.
-- Commit mesajına ya da herhangi bir dosyaya "Co-Authored-By: Claude" ya da başka bir AI imzası EKLEME.
+- Commit mesajına ya da herhangi bir dosyaya "Co-Authored-By: Claude" ya da başka bir AI imzası EKLEME. Yalnız Kutluhan'ın git kimliği kullanılır.
 
 ## Çalışma biçimi
 - Fazları `kirakanit-plan.md`'deki sırayla uygula. Bir faz bitmeden sonrakine geçme.

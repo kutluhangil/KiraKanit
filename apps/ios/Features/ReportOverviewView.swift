@@ -3,6 +3,9 @@ import SwiftUI
 
 public struct ReportOverviewView: View {
     @Bindable var store: KiraKanitStore
+    var purchaseManager: PurchaseManager
+    var authManager: SupabaseAuthManager
+    var uploadQueue: UploadQueueManager
     var onSelectRoom: (RoomRecord) -> Void
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -12,13 +15,31 @@ public struct ReportOverviewView: View {
     @State private var showDamagesAndMeters = false
     @State private var showApprovalSheet = false
     @State private var showPaywall = false
-    @State private var purchaseManager = PurchaseManager()
     @State private var showAddRoomPrompt = false
     @State private var customRoomName = ""
 
-    public init(store: KiraKanitStore, onSelectRoom: @escaping (RoomRecord) -> Void = { _ in }) {
+    public init(
+        store: KiraKanitStore,
+        purchaseManager: PurchaseManager = PurchaseManager(),
+        authManager: SupabaseAuthManager = SupabaseAuthManager(),
+        uploadQueue: UploadQueueManager = UploadQueueManager(),
+        onSelectRoom: @escaping (RoomRecord) -> Void = { _ in }
+    ) {
         self.store = store
+        self.purchaseManager = purchaseManager
+        self.authManager = authManager
+        self.uploadQueue = uploadQueue
         self.onSelectRoom = onSelectRoom
+    }
+
+    private func openCapture(for room: RoomRecord, in report: InspectionReport) {
+        let isDemo = report.id == "demo-kadikoy-giris"
+        if !isDemo && !room.isCompleted && !purchaseManager.isFreeRoomCaptureAllowed(currentCompletedRooms: report.completedRoomCount) {
+            showPaywall = true
+            return
+        }
+        onSelectRoom(room)
+        captureRoomTarget = room
     }
 
     public var body: some View {
@@ -46,8 +67,9 @@ public struct ReportOverviewView: View {
             }
 
             Button {
-                if let report = store.activeReport {
-                    captureRoomTarget = report.rooms.first(where: { !$0.isCompleted }) ?? report.rooms.first
+                if let report = store.activeReport,
+                   let target = report.rooms.first(where: { !$0.isCompleted }) ?? report.rooms.first {
+                    openCapture(for: target, in: report)
                 }
             } label: {
                 Image(systemName: "camera")
@@ -70,6 +92,8 @@ public struct ReportOverviewView: View {
                     store: store,
                     reportId: report.id,
                     roomId: room.id,
+                    uploadQueue: uploadQueue,
+                    authManager: authManager,
                     onAnnotateLastPhoto: { media in
                         captureRoomTarget = nil
                         annotateTarget = (room.id, media)
@@ -102,7 +126,13 @@ public struct ReportOverviewView: View {
         }
         .sheet(isPresented: $showApprovalSheet) {
             if let report = store.activeReport {
-                ApprovalAndVersionSheet(store: store, report: report)
+                ApprovalAndVersionSheet(
+                    store: store,
+                    report: report,
+                    purchaseManager: purchaseManager,
+                    authManager: authManager,
+                    uploadQueue: uploadQueue
+                )
             }
         }
         .sheet(isPresented: $showPaywall) {
@@ -171,8 +201,7 @@ public struct ReportOverviewView: View {
             FlowPillLayout(spacing: 6) {
                 ForEach(report.rooms) { room in
                     Button {
-                        onSelectRoom(room)
-                        captureRoomTarget = room
+                        openCapture(for: room, in: report)
                     } label: {
                         Text(room.name)
                             .font(KiraKanitFont.body(KiraKanitTokens.Typography.chipSize, weight: .semibold, relativeTo: .footnote))
@@ -247,8 +276,7 @@ public struct ReportOverviewView: View {
             VStack(spacing: 0) {
                 ForEach(Array(report.rooms.enumerated()), id: \.element.id) { idx, room in
                     Button {
-                        onSelectRoom(room)
-                        captureRoomTarget = room
+                        openCapture(for: room, in: report)
                     } label: {
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 2) {

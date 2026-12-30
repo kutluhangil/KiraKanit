@@ -30,13 +30,24 @@ public enum AppTab: String, CaseIterable, Identifiable {
 
 public struct RootView: View {
     @Bindable var store: KiraKanitStore
+    var purchaseManager: PurchaseManager
+    var authManager: SupabaseAuthManager
+    var uploadQueue: UploadQueueManager
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.colorScheme) private var scheme
     @SceneStorage("selectedTab") private var selectedTabRaw: String = AppTab.report.rawValue
     @State private var showOnboarding: Bool = false
 
-    public init(store: KiraKanitStore) {
+    public init(
+        store: KiraKanitStore,
+        purchaseManager: PurchaseManager = PurchaseManager(),
+        authManager: SupabaseAuthManager = SupabaseAuthManager(),
+        uploadQueue: UploadQueueManager = UploadQueueManager()
+    ) {
         self.store = store
+        self.purchaseManager = purchaseManager
+        self.authManager = authManager
+        self.uploadQueue = uploadQueue
     }
 
     private var selectedTab: Binding<AppTab> {
@@ -72,9 +83,15 @@ public struct RootView: View {
                 TabView(selection: selectedTab) {
                     Tab(AppTab.report.title, systemImage: AppTab.report.systemImage, value: AppTab.report) {
                         NavigationStack {
-                            ReportOverviewView(store: store, onSelectRoom: { room in
-                                store.selectedRoomId = room.id
-                            })
+                            ReportOverviewView(
+                                store: store,
+                                purchaseManager: purchaseManager,
+                                authManager: authManager,
+                                uploadQueue: uploadQueue,
+                                onSelectRoom: { room in
+                                    store.selectedRoomId = room.id
+                                }
+                            )
                         }
                     }
                     Tab(AppTab.rooms.title, systemImage: AppTab.rooms.systemImage, value: AppTab.rooms) {
@@ -89,7 +106,12 @@ public struct RootView: View {
                     }
                     Tab(AppTab.settings.title, systemImage: AppTab.settings.systemImage, value: AppTab.settings) {
                         NavigationStack {
-                            SettingsView(store: store)
+                            SettingsView(
+                                store: store,
+                                purchaseManager: purchaseManager,
+                                authManager: authManager,
+                                uploadQueue: uploadQueue
+                            )
                         }
                     }
                 }
@@ -105,15 +127,26 @@ public struct RootView: View {
     private func centerColumn(for tab: AppTab) -> some View {
         switch tab {
         case .report:
-            ReportOverviewView(store: store, onSelectRoom: { room in
-                store.selectedRoomId = room.id
-            })
+            ReportOverviewView(
+                store: store,
+                purchaseManager: purchaseManager,
+                authManager: authManager,
+                uploadQueue: uploadQueue,
+                onSelectRoom: { room in
+                    store.selectedRoomId = room.id
+                }
+            )
         case .rooms:
             RoomsDirectoryView(store: store)
         case .compare:
             RoomsDirectoryView(store: store)
         case .settings:
-            SettingsView(store: store)
+            SettingsView(
+                store: store,
+                purchaseManager: purchaseManager,
+                authManager: authManager,
+                uploadQueue: uploadQueue
+            )
         }
     }
 

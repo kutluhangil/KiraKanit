@@ -1,10 +1,15 @@
 package dev.kutluhangil.kirakanit
 
+import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,8 +30,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CameraAlt
@@ -48,25 +55,31 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.Font
@@ -84,8 +97,10 @@ import dev.kutluhangil.kirakanit.core.integrity.ReportKind
 import dev.kutluhangil.kirakanit.data.InspectionReport
 import dev.kutluhangil.kirakanit.data.MediaRecord
 import dev.kutluhangil.kirakanit.data.MediaUploadWorker
+import dev.kutluhangil.kirakanit.data.PlayBillingManager
 import dev.kutluhangil.kirakanit.data.ReportRepository
 import dev.kutluhangil.kirakanit.data.RoomRecord
+import dev.kutluhangil.kirakanit.data.SupabaseCloudClient
 import dev.kutluhangil.kirakanit.data.UploadQueueManager
 import dev.kutluhangil.kirakanit.pdf.AndroidPdfReportExporter
 import dev.kutluhangil.kirakanit.ui.ApprovalAndVersionScreen
@@ -93,6 +108,7 @@ import dev.kutluhangil.kirakanit.ui.DamageAnnotationScreen
 import dev.kutluhangil.kirakanit.ui.DamagesAndMetersScreen
 import dev.kutluhangil.kirakanit.ui.GuidedCaptureScreen
 import dev.kutluhangil.kirakanit.ui.PropertyFormScreen
+import kotlinx.coroutines.launch
 import java.io.File
 import java.time.LocalDate
 
@@ -139,56 +155,97 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
     val context = LocalContext.current
+    val activity = context as? Activity
+    val mediaDir = remember { File(context.filesDir, "media") }
     val repository = remember {
         ReportRepository(
             storageFile = File(context.filesDir, "kirakanit-store-v1.json"),
-            mediaDir = File(context.filesDir, "media")
+            mediaDir = mediaDir
         )
     }
     val uploadQueue = remember { UploadQueueManager(File(context.filesDir, "upload-queue-v1.json")) }
+    val cloudClient = remember { SupabaseCloudClient(context) }
+    val billingManager = remember { PlayBillingManager(context) }
+    val entitlement by billingManager.entitlement.collectAsState()
+    val billingProducts by billingManager.products.collectAsState()
+    val billingStatus by billingManager.statusMessage.collectAsState()
 
-    var report by remember { mutableStateOf(repository.reports.firstOrNull() ?: InspectionReport.demoReport()) }
+    DisposableEffect(billingManager) {
+        billingManager.connectAndRefresh()
+        onDispose { billingManager.endConnection() }
+    }
+
+    val appPrefs = remember { context.getSharedPreferences("kirakanit_app", Context.MODE_PRIVATE) }
+    var hasCompletedOnboarding by rememberSaveable {
+        mutableStateOf(appPrefs.getBoolean("onboarding_done", true))
+    }
+    var report by remember { mutableStateOf<InspectionReport?>(repository.reports.firstOrNull()) }
     var destinationName by rememberSaveable { mutableStateOf(AppDestination.REPORT.name) }
     var selectedChip by rememberSaveable { mutableStateOf("Giriş") }
-    var selectedRoomId by rememberSaveable { mutableStateOf(report.rooms.firstOrNull { it.name == "Mutfak" }?.id ?: report.rooms.first().id) }
+    var selectedRoomId by rememberSaveable {
+        mutableStateOf(report?.rooms?.firstOrNull { it.name == "Mutfak" }?.id ?: report?.rooms?.firstOrNull()?.id ?: "")
+    }
     var showPropertyForm by rememberSaveable { mutableStateOf(false) }
     var showDamagesAndMeters by rememberSaveable { mutableStateOf(false) }
     var showApproval by rememberSaveable { mutableStateOf(false) }
+    var showPaywallDialog by rememberSaveable { mutableStateOf(false) }
     var captureRoomId by rememberSaveable { mutableStateOf<String?>(null) }
     var annotateTarget by remember { mutableStateOf<Pair<String, MediaRecord>?>(null) }
     val destination = AppDestination.valueOf(destinationName)
+
+    if (!hasCompletedOnboarding) {
+        OnboardingScreen(
+            onStart = {
+                hasCompletedOnboarding = true
+                appPrefs.edit().putBoolean("onboarding_done", true).apply()
+            }
+        )
+        return
+    }
 
     if (showPropertyForm) {
         PropertyFormScreen(
             onCancel = { showPropertyForm = false },
             onCreate = { label, address, city, floorUnit, keyCount, parties ->
-                report = repository.createPropertyReport(label, address, city, floorUnit, keyCount, parties)
-                selectedRoomId = report.rooms.first().id
+                val created = repository.createPropertyReport(label, address, city, floorUnit, keyCount, parties)
+                report = created
+                selectedRoomId = created.rooms.first().id
                 showPropertyForm = false
             }
         )
         return
     }
 
-    if (showDamagesAndMeters) {
+    val activeReport = report
+
+    if (showDamagesAndMeters && activeReport != null) {
         DamagesAndMetersScreen(
-            report = report,
+            report = activeReport,
             onUpdateMeter = { kind, value ->
-                repository.updateMeter(report.id, kind, value, true)?.let { report = it }
+                repository.updateMeter(activeReport.id, kind, value, true)?.let { report = it }
             },
             onClose = { showDamagesAndMeters = false }
         )
         return
     }
 
-    if (showApproval) {
+    if (showApproval && activeReport != null) {
         ApprovalAndVersionScreen(
-            report = report,
+            report = activeReport,
+            onCreateCloudShareLink = { recipientEmail ->
+                val isDemo = activeReport.id == "demo-kadikoy-giris"
+                if (!entitlement.canExportOrShare(isDemoReport = isDemo)) {
+                    showPaywallDialog = true
+                    Result.failure(IllegalStateException("Paylaşım için tutanak paketi gereklidir."))
+                } else {
+                    cloudClient.syncAndCreateShareLink(activeReport, repository, uploadQueue, mediaDir, recipientEmail)
+                }
+            },
             onApproveOrDispute = { partyName, email, decision, note ->
-                repository.recordApproval(report.id, partyName, decision, note, email, "127.0.0.1")?.let { report = it }
+                repository.recordApproval(activeReport.id, partyName, decision, note, email, "127.0.0.1")?.let { report = it }
             },
             onCreateNewVersion = {
-                repository.createNewVersion(report.id)?.let {
+                repository.createNewVersion(activeReport.id)?.let {
                     report = it
                     showApproval = false
                 }
@@ -199,11 +256,12 @@ fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
     }
 
     val activeAnnotate = annotateTarget
-    if (activeAnnotate != null) {
+    if (activeAnnotate != null && activeReport != null) {
         DamageAnnotationScreen(
+            mediaFile = repository.mediaFileFor(activeAnnotate.second),
             onCancel = { annotateTarget = null },
             onSave = { circle, severity, note ->
-                repository.addDamage(report.id, activeAnnotate.first, activeAnnotate.second.id, circle, note, severity)?.let {
+                repository.addDamage(activeReport.id, activeAnnotate.first, activeAnnotate.second.id, circle, note, severity)?.let {
                     report = it
                 }
                 annotateTarget = null
@@ -212,14 +270,14 @@ fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
         return
     }
 
-    val activeCaptureRoom = captureRoomId?.let { id -> report.rooms.firstOrNull { it.id == id } }
-    if (activeCaptureRoom != null) {
+    val activeCaptureRoom = captureRoomId?.let { id -> activeReport?.rooms?.firstOrNull { it.id == id } }
+    if (activeCaptureRoom != null && activeReport != null) {
         GuidedCaptureScreen(
             room = activeCaptureRoom,
             tabletopMode = isTabletopPosture,
             onClose = { captureRoomId = null },
             onCaptureStep = { stepKey, rawBytes, kind ->
-                repository.addCapturedMedia(report.id, activeCaptureRoom.id, stepKey, rawBytes, kind)?.let { (updated, media) ->
+                repository.addCapturedMedia(activeReport.id, activeCaptureRoom.id, stepKey, rawBytes, kind)?.let { (updated, media) ->
                     report = updated
                     uploadQueue.enqueue(updated.id, media)
                     MediaUploadWorker.schedule(context, wifiOnly = uploadQueue.wifiOnly)
@@ -233,6 +291,17 @@ fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
         return
     }
 
+    fun tryOpenCapture(room: RoomRecord) {
+        val cur = activeReport ?: return
+        val isDemo = cur.id == "demo-kadikoy-giris"
+        if (!isDemo && !room.isCompleted && !entitlement.isFreeRoomCaptureAllowed(cur.completedRoomCount)) {
+            showPaywallDialog = true
+            return
+        }
+        selectedRoomId = room.id
+        captureRoomId = room.id
+    }
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -240,7 +309,7 @@ fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
     ) {
         val isExpanded = maxWidth >= 840.dp
 
-        if (isExpanded) {
+        if (isExpanded && activeReport != null) {
             Row(modifier = Modifier.fillMaxSize()) {
                 NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
                     Spacer(Modifier.height(16.dp))
@@ -261,7 +330,7 @@ fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
                 ) {
                     Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                         ReportOverviewContent(
-                            report = report,
+                            report = activeReport,
                             selectedChip = selectedChip,
                             onSelectChip = { selectedChip = it },
                             onSelectRoom = { selectedRoomId = it.id },
@@ -271,13 +340,20 @@ fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
                         )
                     }
                     Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                        val selectedRoom = report.rooms.firstOrNull { it.id == selectedRoomId } ?: report.rooms.first()
+                        val selectedRoom = activeReport.rooms.firstOrNull { it.id == selectedRoomId } ?: activeReport.rooms.first()
+                        val moveInReport = activeReport.basedOnReportId?.let { bid -> repository.reports.firstOrNull { it.id == bid } }
+                            ?: if (activeReport.kind == ReportKind.MOVE_IN) activeReport else null
+                        val moveOutReport = if (activeReport.kind == ReportKind.MOVE_OUT) activeReport
+                            else repository.reports.firstOrNull { it.kind == ReportKind.MOVE_OUT && it.basedOnReportId == activeReport.id }
                         ComparisonDetailCard(
-                            report = report,
+                            report = activeReport,
                             room = selectedRoom,
+                            moveInRoom = moveInReport?.rooms?.firstOrNull { it.name == selectedRoom.name },
+                            moveOutRoom = moveOutReport?.rooms?.firstOrNull { it.name == selectedRoom.name },
+                            mediaDir = mediaDir,
                             isExpanded = true,
                             onStartMoveOut = {
-                                repository.createMoveOutReport(report.id)?.let { report = it }
+                                repository.createMoveOutReport(activeReport.id)?.let { report = it }
                             }
                         )
                     }
@@ -299,10 +375,11 @@ fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
                     }
                 },
                 floatingActionButton = {
-                    if (destination == AppDestination.REPORT || destination == AppDestination.ROOMS) {
+                    if (activeReport != null && (destination == AppDestination.REPORT || destination == AppDestination.ROOMS)) {
                         ExtendedFloatingActionButton(
                             onClick = {
-                                captureRoomId = report.rooms.firstOrNull { !it.isCompleted }?.id ?: report.rooms.first().id
+                                val nextRoom = activeReport.rooms.firstOrNull { !it.isCompleted } ?: activeReport.rooms.first()
+                                tryOpenCapture(nextRoom)
                             },
                             icon = { Icon(Icons.Outlined.CameraAlt, contentDescription = null) },
                             text = { Text("Oda çek") },
@@ -315,38 +392,59 @@ fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
                 Box(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
                     when (destination) {
                         AppDestination.REPORT, AppDestination.ROOMS -> {
-                            ReportOverviewContent(
-                                report = report,
-                                selectedChip = selectedChip,
-                                onSelectChip = { selectedChip = it },
-                                onSelectRoom = {
-                                    selectedRoomId = it.id
-                                    captureRoomId = it.id
-                                },
-                                onAddProperty = { showPropertyForm = true },
-                                onOpenApproval = { showApproval = true },
-                                onOpenDamagesAndMeters = { showDamagesAndMeters = true }
-                            )
+                            if (activeReport == null) {
+                                EmptyReportsPane(onCreateNew = { showPropertyForm = true })
+                            } else {
+                                ReportOverviewContent(
+                                    report = activeReport,
+                                    selectedChip = selectedChip,
+                                    onSelectChip = { selectedChip = it },
+                                    onSelectRoom = { tryOpenCapture(it) },
+                                    onAddProperty = { showPropertyForm = true },
+                                    onOpenApproval = { showApproval = true },
+                                    onOpenDamagesAndMeters = { showDamagesAndMeters = true }
+                                )
+                            }
                         }
                         AppDestination.COMPARE -> {
-                            val selectedRoom = report.rooms.firstOrNull { it.id == selectedRoomId } ?: report.rooms.first()
-                            Box(modifier = Modifier.padding(KiraKanitSpacing.md)) {
-                                ComparisonDetailCard(
-                                    report = report,
-                                    room = selectedRoom,
-                                    isExpanded = false,
-                                    onStartMoveOut = {
-                                        repository.createMoveOutReport(report.id)?.let { report = it }
-                                    }
-                                )
+                            if (activeReport == null) {
+                                EmptyReportsPane(onCreateNew = { showPropertyForm = true })
+                            } else {
+                                val selectedRoom = activeReport.rooms.firstOrNull { it.id == selectedRoomId } ?: activeReport.rooms.first()
+                                val moveInReport = activeReport.basedOnReportId?.let { bid -> repository.reports.firstOrNull { it.id == bid } }
+                                    ?: if (activeReport.kind == ReportKind.MOVE_IN) activeReport else null
+                                val moveOutReport = if (activeReport.kind == ReportKind.MOVE_OUT) activeReport
+                                    else repository.reports.firstOrNull { it.kind == ReportKind.MOVE_OUT && it.basedOnReportId == activeReport.id }
+                                Box(modifier = Modifier.padding(KiraKanitSpacing.md)) {
+                                    ComparisonDetailCard(
+                                        report = activeReport,
+                                        room = selectedRoom,
+                                        moveInRoom = moveInReport?.rooms?.firstOrNull { it.name == selectedRoom.name },
+                                        moveOutRoom = moveOutReport?.rooms?.firstOrNull { it.name == selectedRoom.name },
+                                        mediaDir = mediaDir,
+                                        isExpanded = false,
+                                        onStartMoveOut = {
+                                            repository.createMoveOutReport(activeReport.id)?.let { report = it }
+                                        }
+                                    )
+                                }
                             }
                         }
                         AppDestination.SETTINGS -> {
                             SettingsPane(
-                                report = report,
+                                report = activeReport,
+                                cloudClient = cloudClient,
+                                billingStatus = billingStatus,
+                                onOpenPaywall = { showPaywallDialog = true },
                                 onExportPdf = {
-                                    val bytes = AndroidPdfReportExporter.generatePdfBytes(report)
-                                    val name = AndroidPdfReportExporter.exportFilename(report, LocalDate.now().toString())
+                                    val target = activeReport ?: return@SettingsPane
+                                    val isDemo = target.id == "demo-kadikoy-giris"
+                                    if (!entitlement.canExportOrShare(isDemoReport = isDemo)) {
+                                        showPaywallDialog = true
+                                        return@SettingsPane
+                                    }
+                                    val bytes = AndroidPdfReportExporter.generatePdfBytes(target, context, mediaDir)
+                                    val name = AndroidPdfReportExporter.exportFilename(target, LocalDate.now().toString())
                                     val pdfFile = File(context.cacheDir, name)
                                     pdfFile.writeBytes(bytes)
                                     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", pdfFile)
@@ -359,7 +457,7 @@ fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
                                 },
                                 onDeleteAll = {
                                     repository.deleteAllLocalData()
-                                    report = InspectionReport.demoReport()
+                                    report = null
                                 }
                             )
                         }
@@ -367,6 +465,94 @@ fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
                 }
             }
         }
+    }
+
+    if (showPaywallDialog) {
+        val pack = billingProducts.firstOrNull()
+        AlertDialog(
+            onDismissRequest = { showPaywallDialog = false },
+            title = { Text("KiraKanıt Tutanak Paketi") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("İlk taslak ve 2 oda çekimi ücretsizdir. Sınırsız oda, Türkçe PDF ve karşı taraf web onayı tek seferlik tutanak paketiyle açılır. Reklam yoktur.")
+                    if (pack != null) {
+                        val price = pack.oneTimePurchaseOfferDetails?.formattedPrice ?: ""
+                        Text("Paket: ${pack.name} · $price", style = MaterialTheme.typography.titleMedium)
+                    } else {
+                        Text("Play Console ürünleri tanımlandığında TL fiyatı burada otomatik görünür.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (!billingStatus.isNullOrBlank()) {
+                        Text(billingStatus!!, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (pack != null && activity != null) {
+                            billingManager.launchPurchase(activity, pack)
+                        }
+                        showPaywallDialog = false
+                    }
+                ) { Text(if (pack != null) "Satın Al" else "Tamam") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        billingManager.restorePurchases()
+                    }
+                ) { Text("Satın alımları geri yükle") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun OnboardingScreen(onStart: () -> Unit) {
+    val ext = LocalKiraKanitColors.current
+    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(KiraKanitSpacing.xl),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Spacer(Modifier.height(24.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("KiraKanıt", style = MaterialTheme.typography.displayLarge, color = MaterialTheme.colorScheme.primary)
+                Text(
+                    "Eve girerken evin halini kaydet, çıkarken kanıtın hazır olsun.",
+                    style = MaterialTheme.typography.headlineSmall
+                )
+                Text(
+                    "KiraKanıt bir hukuki belge üretmez; tarihli ve değiştirilemez kayıt tutar.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = ext.muted
+                )
+            }
+            Button(
+                onClick = onStart,
+                modifier = Modifier.fillMaxWidth().height(52.dp)
+            ) {
+                Text("Giriş tutanağı başlat")
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyReportsPane(onCreateNew: () -> Unit) {
+    val ext = LocalKiraKanitColors.current
+    Column(
+        modifier = Modifier.fillMaxSize().padding(KiraKanitSpacing.xl),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("Henüz tutanak yok", style = MaterialTheme.typography.headlineSmall)
+        Spacer(Modifier.height(8.dp))
+        Text("Yeni bir mülk ekleyerek giriş tutanağınızı başlatın.", style = MaterialTheme.typography.bodyMedium, color = ext.muted)
+        Spacer(Modifier.height(16.dp))
+        Button(onClick = onCreateNew) { Text("Yeni giriş tutanağı") }
     }
 }
 
@@ -507,12 +693,23 @@ private fun ReportOverviewContent(
 private fun ComparisonDetailCard(
     report: InspectionReport,
     room: RoomRecord,
+    moveInRoom: RoomRecord?,
+    moveOutRoom: RoomRecord?,
+    mediaDir: File,
     isExpanded: Boolean,
     onStartMoveOut: () -> Unit
 ) {
     val ext = LocalKiraKanitColors.current
     val haptics = LocalHapticFeedback.current
     var splitRatio by remember { mutableFloatStateOf(0.5f) }
+    val moveInMedia = moveInRoom?.media?.firstOrNull()
+    val moveOutMedia = moveOutRoom?.media?.firstOrNull()
+    val moveInBmp = remember(moveInMedia?.id) {
+        moveInMedia?.let { File(mediaDir, "${it.id}.jpg").takeIf { f -> f.exists() }?.let { f -> runCatching { BitmapFactory.decodeFile(f.absolutePath) }.getOrNull() } }
+    }
+    val moveOutBmp = remember(moveOutMedia?.id) {
+        moveOutMedia?.let { File(mediaDir, "${it.id}.jpg").takeIf { f -> f.exists() }?.let { f -> runCatching { BitmapFactory.decodeFile(f.absolutePath) }.getOrNull() } }
+    }
 
     Surface(
         color = MaterialTheme.colorScheme.surface,
@@ -534,8 +731,18 @@ private fun ComparisonDetailCard(
             if (isExpanded) {
                 // Fold unfolded: 28dp center crease clearance
                 Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                    PhotoSlot("Giriş fotoğrafı", "Giriş · 3 Mar 2026 10:42", Modifier.weight(1f))
-                    PhotoSlot("Çıkış fotoğrafı", "Çıkış · Henüz çekilmedi", Modifier.weight(1f))
+                    PhotoSlot(
+                        label = "Giriş fotoğrafı",
+                        caption = moveInMedia?.let { "Giriş · #${it.sha256.take(10)}" } ?: "Giriş · Yok",
+                        bitmap = moveInBmp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    PhotoSlot(
+                        label = "Çıkış fotoğrafı",
+                        caption = moveOutMedia?.let { "Çıkış · #${it.sha256.take(10)}" } ?: "Çıkış · Henüz çekilmedi",
+                        bitmap = moveOutBmp,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             } else {
                 // Compact screen: interactive drag divider slider with haptics
@@ -555,17 +762,36 @@ private fun ComparisonDetailCard(
                             }
                         }
                 ) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
-                        Text("Çıkış", modifier = Modifier.padding(16.dp), color = ext.muted)
+                    if (moveOutBmp != null) {
+                        Image(
+                            bitmap = moveOutBmp.asImageBitmap(),
+                            contentDescription = "Çıkış fotoğrafı",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
+                            Text("Çıkış", modifier = Modifier.padding(16.dp), color = ext.muted)
+                        }
                     }
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
                             .width(maxWidth * splitRatio)
+                            .clip(RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp))
                             .background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.CenterStart
                     ) {
-                        Text("Giriş (%${(splitRatio * 100).toInt()})", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        if (moveInBmp != null) {
+                            Image(
+                                bitmap = moveInBmp.asImageBitmap(),
+                                contentDescription = "Giriş fotoğrafı",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Text("Giriş (%${(splitRatio * 100).toInt()})", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        }
                     }
                     Box(
                         modifier = Modifier
@@ -620,14 +846,28 @@ private fun ComparisonDetailCard(
 }
 
 @Composable
-private fun PhotoSlot(label: String, caption: String, modifier: Modifier = Modifier) {
+private fun PhotoSlot(
+    label: String,
+    caption: String,
+    bitmap: android.graphics.Bitmap?,
+    modifier: Modifier = Modifier
+) {
     val ext = LocalKiraKanitColors.current
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(
             modifier = Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(RoundedCornerShape(18.dp)).background(ext.surfaceSubtle),
             contentAlignment = Alignment.Center
         ) {
-            Text(label, style = MaterialTheme.typography.bodySmall, color = ext.muted)
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap.asImageBitmap(),
+                    contentDescription = label,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Text(label, style = MaterialTheme.typography.bodySmall, color = ext.muted)
+            }
         }
         Text(caption, style = MaterialTheme.typography.bodySmall, color = ext.muted)
     }
@@ -635,26 +875,111 @@ private fun PhotoSlot(label: String, caption: String, modifier: Modifier = Modif
 
 @Composable
 private fun SettingsPane(
-    report: InspectionReport,
+    report: InspectionReport?,
+    cloudClient: SupabaseCloudClient,
+    billingStatus: String?,
+    onOpenPaywall: () -> Unit,
     onExportPdf: () -> Unit,
     onDeleteAll: () -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var showDeleteConfirm by remember { mutableStateOf(false) }
-    var showPaywallDialog by remember { mutableStateOf(false) }
+    var session by remember { mutableStateOf(cloudClient.currentSession()) }
+    var email by remember { mutableStateOf("") }
+    var otpCode by remember { mutableStateOf("") }
+    var otpSent by remember { mutableStateOf(false) }
+    var authStatus by remember { mutableStateOf<String?>(null) }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(KiraKanitSpacing.xl),
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(KiraKanitSpacing.xl),
         verticalArrangement = Arrangement.spacedBy(KiraKanitSpacing.sm)
     ) {
         Text("Ayarlar", style = MaterialTheme.typography.displayLarge)
-        Button(onClick = onExportPdf, modifier = Modifier.fillMaxWidth()) {
-            Text("PDF tutanak oluştur ve paylaş (${report.propertyLabel})")
+        if (report != null) {
+            Button(onClick = onExportPdf, modifier = Modifier.fillMaxWidth()) {
+                Text("PDF tutanak oluştur ve paylaş (${report.propertyLabel})")
+            }
         }
-        OutlinedButton(onClick = { showPaywallDialog = true }, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = onOpenPaywall, modifier = Modifier.fillMaxWidth()) {
             Text("Tutanak paketi ve satın alımları geri yükle")
         }
+        if (!billingStatus.isNullOrBlank()) {
+            Text(billingStatus, style = MaterialTheme.typography.bodySmall, color = LocalKiraKanitColors.current.muted)
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Text("Bulut Hesabı (Yedekleme ve Web Onayı)", style = MaterialTheme.typography.titleLarge)
+        if (session != null) {
+            Text("Oturum: ${session!!.email}", style = MaterialTheme.typography.bodyMedium)
+            OutlinedButton(
+                onClick = {
+                    cloudClient.signOut()
+                    session = null
+                    authStatus = "Oturum kapatıldı."
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Oturumu kapat") }
+        } else {
+            OutlinedTextField(
+                value = email,
+                onValueChange = { email = it },
+                label = { Text("E-posta adresiniz") },
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (!otpSent) {
+                Button(
+                    enabled = email.contains("@"),
+                    onClick = {
+                        scope.launch {
+                            cloudClient.sendEmailOtp(email).onSuccess {
+                                otpSent = true
+                                authStatus = it
+                            }.onFailure { authStatus = it.message }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Tek kullanımlık giriş kodu gönder") }
+            } else {
+                OutlinedTextField(
+                    value = otpCode,
+                    onValueChange = { otpCode = it },
+                    label = { Text("6 haneli doğrulama kodu") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    enabled = otpCode.length >= 6,
+                    onClick = {
+                        scope.launch {
+                            cloudClient.verifyEmailOtp(email, otpCode).onSuccess {
+                                session = it
+                                otpSent = false
+                                otpCode = ""
+                                authStatus = "Giriş yapıldı: ${it.email}"
+                            }.onFailure { authStatus = it.message }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Girişi doğrula") }
+            }
+        }
+        if (authStatus != null) {
+            Text(authStatus!!, style = MaterialTheme.typography.bodySmall, color = LocalKiraKanitColors.current.muted)
+        }
+
+        Spacer(Modifier.height(8.dp))
         Text("Depolama: Önce cihaz (Yerel) · Bulut bölgesi: AB (Frankfurt)", style = MaterialTheme.typography.bodyMedium)
         Text("Veri saklama süresi: Çıkıştan 3 yıl sonra sor", style = MaterialTheme.typography.bodyMedium)
+        OutlinedButton(
+            onClick = {
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://kirakanit.kutluhangil.dev/gizlilik"))
+                context.startActivity(intent)
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Gizlilik Politikası ve KVKK") }
         Text(
             "KiraKanıt bir hukuki belge veya e-imza üretmez; delil olarak sunulabilecek tarihli ve SHA-256 parmak izli kayıt tutar.",
             style = MaterialTheme.typography.bodySmall,
@@ -666,25 +991,19 @@ private fun SettingsPane(
         }
     }
 
-    if (showPaywallDialog) {
-        AlertDialog(
-            onDismissRequest = { showPaywallDialog = false },
-            title = { Text("KiraKanıt Tutanak Paketi") },
-            text = { Text("İlk taslak ve 2 oda çekimi ücretsizdir. Sınırsız oda, Türkçe PDF ve karşı taraf onayı tek seferlik tutanak paketiyle açılır. Reklam yoktur.") },
-            confirmButton = { TextButton(onClick = { showPaywallDialog = false }) { Text("Tamam") } },
-            dismissButton = { TextButton(onClick = { showPaywallDialog = false }) { Text("Satın alımları geri yükle") } }
-        )
-    }
-
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             title = { Text("Tüm kayıtlar silinsin mi?") },
-            text = { Text("Cihazdaki tüm tutanaklar silinir. Bulut verileri için silme isteği 30 gün içinde kalıcı olarak işlenir.") },
+            text = { Text("Cihazdaki tüm tutanaklar silinir. Bulut hesabınız açıksa sunucu kayıtları da kalıcı olarak kaldırılır.") },
             confirmButton = {
                 TextButton(onClick = {
-                    onDeleteAll()
-                    showDeleteConfirm = false
+                    scope.launch {
+                        cloudClient.deleteCloudAccount()
+                        session = null
+                        onDeleteAll()
+                        showDeleteConfirm = false
+                    }
                 }) { Text("Sil") }
             },
             dismissButton = { TextButton(onClick = { showDeleteConfirm = false }) { Text("Vazgeç") } }

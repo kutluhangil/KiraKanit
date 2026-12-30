@@ -1,14 +1,21 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { extractIpPrefix, jsonResponse, sha256Hex } from "../_shared/integrity.ts";
+import {
+  corsPreflightResponse,
+  extractIpPrefix,
+  jsonResponse,
+  sha256Hex,
+} from "../_shared/integrity.ts";
 
 Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return corsPreflightResponse(req);
+
   const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   const admin = createClient(supabaseUrl, serviceKey);
 
   if (req.method === "GET") {
     const token = new URL(req.url).searchParams.get("token") ?? "";
-    if (!token) return jsonResponse({ error: "Missing token" }, 400);
+    if (!token) return jsonResponse({ error: "Missing token" }, 400, req);
 
     const tokenHash = await sha256Hex(token);
     const { data: invite } = await admin
@@ -18,7 +25,7 @@ Deno.serve(async (req) => {
       .single();
 
     if (!invite || new Date(invite.expires_at).getTime() < Date.now()) {
-      return jsonResponse({ error: "Davet bağlantısı geçersiz veya süresi dolmuş." }, 404);
+      return jsonResponse({ error: "Davet bağlantısı geçersiz veya süresi dolmuş." }, 404, req);
     }
 
     const { data: report } = await admin
@@ -48,21 +55,41 @@ Deno.serve(async (req) => {
       }))
     );
 
+    const { data: meters } = await admin
+      .from("meters")
+      .select("kind, value")
+      .eq("report_id", invite.report_id);
+
+    const { data: parties } = await admin
+      .from("parties")
+      .select("id, name, role")
+      .eq("report_id", invite.report_id);
+
     const { data: approvals } = await admin
       .from("approvals")
       .select("decision, note, verified_email, ip_prefix, manifest_sha256, decided_at")
       .eq("report_id", invite.report_id);
 
-    return jsonResponse({ report, rooms: signedRooms, approvals: approvals ?? [] });
+    return jsonResponse(
+      {
+        report,
+        rooms: signedRooms,
+        meters: meters ?? [],
+        parties: parties ?? [],
+        approvals: approvals ?? [],
+      },
+      200,
+      req
+    );
   }
 
   if (req.method === "POST") {
     const { token, email, otp, decision, note } = await req.json();
     if (!token || !email || !otp || !["approved", "disputed"].includes(decision)) {
-      return jsonResponse({ error: "Eksik veya geçersiz onay bilgisi." }, 400);
+      return jsonResponse({ error: "Eksik veya geçersiz onay bilgisi." }, 400, req);
     }
     if (decision === "disputed" && (!note || String(note).trim().length < 3)) {
-      return jsonResponse({ error: "İtiraz için kısa bir açıklama gerekli." }, 400);
+      return jsonResponse({ error: "İtiraz için kısa bir açıklama gerekli." }, 400, req);
     }
 
     const tokenHash = await sha256Hex(token);
@@ -73,12 +100,16 @@ Deno.serve(async (req) => {
       .single();
 
     if (!invite || new Date(invite.expires_at).getTime() < Date.now()) {
-      return jsonResponse({ error: "Davet geçersiz." }, 404);
+      return jsonResponse({ error: "Davet geçersiz." }, 404, req);
     }
 
     const otpHash = await sha256Hex(`${email.trim().toLowerCase()}:${otp.trim()}`);
-    if (!invite.otp_hash || invite.otp_hash !== otpHash || (invite.otp_expires_at && new Date(invite.otp_expires_at).getTime() < Date.now())) {
-      return jsonResponse({ error: "Doğrulama kodu geçersiz veya süresi dolmuş." }, 403);
+    if (
+      !invite.otp_hash ||
+      invite.otp_hash !== otpHash ||
+      (invite.otp_expires_at && new Date(invite.otp_expires_at).getTime() < Date.now())
+    ) {
+      return jsonResponse({ error: "Doğrulama kodu geçersiz veya süresi dolmuş." }, 403, req);
     }
 
     const { data: report } = await admin
@@ -88,13 +119,15 @@ Deno.serve(async (req) => {
       .single();
 
     if (!report || !report.manifest_sha256) {
-      return jsonResponse({ error: "Tutanak manifest özeti eksik." }, 409);
+      return jsonResponse({ error: "Tutanak manifest özeti eksik." }, 409, req);
     }
     if (report.status === "locked") {
-      return jsonResponse({ error: "Bu tutanak zaten kilitlenmiş." }, 409);
+      return jsonResponse({ error: "Bu tutanak zaten kilitlenmiş." }, 409, req);
     }
 
-    const ipPrefix = extractIpPrefix(req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for"));
+    const ipPrefix = extractIpPrefix(
+      req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")
+    );
     const nowIso = new Date().toISOString();
 
     await admin.from("approvals").insert({
@@ -117,18 +150,23 @@ Deno.serve(async (req) => {
       )
       .eq("id", report.id);
 
+    // Clear OTP hash so code is strictly single-use
     await admin
       .from("report_invites")
-      .update({ used_at: nowIso })
+      .update({ used_at: nowIso, otp_hash: null, otp_expires_at: null })
       .eq("id", invite.id);
 
-    return jsonResponse({
-      status: decision === "approved" ? "locked" : "disputed",
-      manifest_sha256: report.manifest_sha256,
-      ip_prefix: ipPrefix,
-      decided_at: nowIso,
-    });
+    return jsonResponse(
+      {
+        status: decision === "approved" ? "locked" : "disputed",
+        manifest_sha256: report.manifest_sha256,
+        ip_prefix: ipPrefix,
+        decided_at: nowIso,
+      },
+      200,
+      req
+    );
   }
 
-  return jsonResponse({ error: "Method not allowed" }, 405);
+  return jsonResponse({ error: "Method not allowed" }, 405, req);
 });

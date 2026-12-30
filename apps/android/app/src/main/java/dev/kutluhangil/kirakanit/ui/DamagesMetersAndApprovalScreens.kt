@@ -1,6 +1,10 @@
 package dev.kutluhangil.kirakanit.ui
 
 import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,16 +26,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import dev.kutluhangil.kirakanit.core.designsystem.KiraKanitSpacing
 import dev.kutluhangil.kirakanit.core.designsystem.LocalKiraKanitColors
 import dev.kutluhangil.kirakanit.core.integrity.DamageSeverity
 import dev.kutluhangil.kirakanit.core.integrity.MeterKind
+import dev.kutluhangil.kirakanit.core.integrity.MeterOcrParser
 import dev.kutluhangil.kirakanit.core.integrity.ReportStatus
 import dev.kutluhangil.kirakanit.data.InspectionReport
+import kotlinx.coroutines.launch
 
 @Composable
 fun DamagesAndMetersScreen(
@@ -39,7 +49,38 @@ fun DamagesAndMetersScreen(
     onUpdateMeter: (MeterKind, String) -> Unit,
     onClose: () -> Unit
 ) {
+    val context = LocalContext.current
     val ext = LocalKiraKanitColors.current
+    var ocrTargetKind by remember { mutableStateOf<MeterKind?>(null) }
+    var ocrStatus by remember { mutableStateOf<String?>(null) }
+
+    val ocrPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        val kind = ocrTargetKind
+        if (uri != null && kind != null) {
+            ocrStatus = "Sayaç fotoğrafı OCR ile okunuyor..."
+            runCatching {
+                val image = InputImage.fromFilePath(context, uri)
+                val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                recognizer.process(image)
+                    .addOnSuccessListener { visionText ->
+                        val lines = visionText.textBlocks.flatMap { blk -> blk.lines.map { it.text } }
+                        val reading = MeterOcrParser.extractReading(lines)
+                        if (reading != null) {
+                            onUpdateMeter(kind, reading)
+                            ocrStatus = "${kind.labelTr} OCR okundu: $reading (lütfen kontrol edip onaylayın)."
+                        } else {
+                            ocrStatus = "Fotoğraftan sayaç rakamı okunamadı; elle girebilirsiniz."
+                        }
+                    }
+                    .addOnFailureListener {
+                        ocrStatus = "OCR okuma başarısız oldu."
+                    }
+            }.onFailure {
+                ocrStatus = "Görsel açılamadı."
+            }
+        }
+    }
+
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -53,24 +94,40 @@ fun DamagesAndMetersScreen(
                 OutlinedButton(onClick = onClose) { Text("Kapat") }
             }
 
-            Text("Sayaçlar (OCR Onaylı)", style = MaterialTheme.typography.titleLarge)
+            Text("Sayaçlar (ML Kit OCR Onaylı)", style = MaterialTheme.typography.titleLarge)
+            if (ocrStatus != null) {
+                Text(ocrStatus!!, style = MaterialTheme.typography.bodySmall, color = ext.pendingText)
+            }
             report.meters.forEach { meter ->
                 var draft by remember(meter.kind, meter.value) { mutableStateOf(meter.value) }
                 Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(18.dp)) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedTextField(
-                            value = draft,
-                            onValueChange = { draft = it },
-                            label = { Text("${meter.kind.labelTr} (${meter.kind.unit})") },
-                            modifier = Modifier.weight(1f)
-                        )
-                        Button(onClick = { onUpdateMeter(meter.kind, draft) }) {
-                            Text(if (meter.ocrConfirmed) "Güncelle" else "Onayla")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = draft,
+                                onValueChange = { draft = it },
+                                label = { Text("${meter.kind.labelTr} (${meter.kind.unit})") },
+                                modifier = Modifier.weight(1f)
+                            )
+                            Button(onClick = { onUpdateMeter(meter.kind, draft) }) {
+                                Text(if (meter.ocrConfirmed) "Güncelle" else "Onayla")
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                ocrTargetKind = meter.kind
+                                ocrPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            }
+                        ) {
+                            Text("Fotoğraftan OCR oku")
                         }
                     }
                 }
@@ -104,15 +161,19 @@ fun DamagesAndMetersScreen(
 @Composable
 fun ApprovalAndVersionScreen(
     report: InspectionReport,
+    onCreateCloudShareLink: suspend (recipientEmail: String?) -> Result<String>,
     onApproveOrDispute: (partyName: String, email: String, decision: String, note: String?) -> Unit,
     onCreateNewVersion: () -> Unit,
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val ext = LocalKiraKanitColors.current
     var partyName by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var disputeNote by remember { mutableStateOf("") }
+    var shareStatus by remember { mutableStateOf<String?>(null) }
+    var syncing by remember { mutableStateOf(false) }
 
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Column(
@@ -136,17 +197,32 @@ fun ApprovalAndVersionScreen(
             }
 
             Button(
+                enabled = !syncing,
                 onClick = {
-                    val shareUrl = "https://kirakanit.kutluhangil.dev/onay/${report.id}"
-                    val send = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, "KiraKanıt tutanağı (${report.propertyLabel}): $shareUrl")
+                    scope.launch {
+                        syncing = true
+                        shareStatus = "Onay bağlantısı hazırlanıyor..."
+                        val result = onCreateCloudShareLink(email.ifBlank { null })
+                        syncing = false
+                        result.onSuccess { url ->
+                            shareStatus = "Bağlantı hazır: $url"
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, "KiraKanıt tutanağı (${report.propertyLabel}): $url")
+                            }
+                            context.startActivity(Intent.createChooser(send, "Karşı tarafa gönder"))
+                        }.onFailure { err ->
+                            shareStatus = err.message ?: "Bağlantı oluşturulamadı."
+                        }
                     }
-                    context.startActivity(Intent.createChooser(send, "Karşı tarafa gönder"))
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Onay bağlantısını paylaş")
+                Text(if (syncing) "Buluta yükleniyor..." else "Güvenli onay bağlantısı oluştur ve paylaş")
+            }
+
+            if (shareStatus != null) {
+                Text(shareStatus!!, style = MaterialTheme.typography.bodySmall, color = ext.pendingText)
             }
 
             if (report.status == ReportStatus.LOCKED) {
@@ -186,6 +262,24 @@ fun ApprovalAndVersionScreen(
                         },
                         modifier = Modifier.weight(1f)
                     ) { Text("İtiraz Ekle") }
+                }
+            }
+
+            if (report.approvals.isNotEmpty()) {
+                Text("Onay Geçmişi", style = MaterialTheme.typography.titleLarge)
+                report.approvals.forEach { item ->
+                    Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp)) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                "${item.partyName} · ${if (item.decision == "approved") "Onaylandı" else "İtiraz"}",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text("${item.verifiedEmail} · IP ${item.ipPrefix}", style = MaterialTheme.typography.bodySmall, color = ext.muted)
+                            if (!item.note.isNullOrBlank()) {
+                                Text(item.note, style = MaterialTheme.typography.bodySmall, color = ext.pendingText)
+                            }
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(24.dp))
