@@ -21,10 +21,11 @@ jobs:
           node tools/gen-tokens.mjs
           node tools/gen-strings.mjs
           git diff --exit-code
-      - name: Build web approval app
+      - name: Build web approval app and run server logic tests
         working-directory: apps/web
         run: |
           npm ci || npm install
+          node scripts/test-server-logic.mjs
           npm run build
 
   android:

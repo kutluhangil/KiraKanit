@@ -7,8 +7,8 @@
     <string name="tab_rooms">Rooms</string>
     <string name="tab_compare">Compare</string>
     <string name="tab_settings">Settings</string>
-    <string name="onboarding_headline">Document the property at move-in so your evidence is ready at move-out.</string>
-    <string name="onboarding_disclaimer">KiraKanıt does not issue a legal deed; it creates a timestamped, tamper-evident record.</string>
+    <string name="onboarding_headline">Document the property at move-in so your dated handover record is ready at move-out.</string>
+    <string name="onboarding_disclaimer">KiraKanıt does not issue a notarized deed or qualified e-signature; it creates a dated, SHA-256 verifiable handover record.</string>
     <string name="onboarding_cta">Start move-in report</string>
     <string name="onboarding_skip_demo">Explore sample report</string>
     <string name="report_kind_move_in">Move-in report</string>

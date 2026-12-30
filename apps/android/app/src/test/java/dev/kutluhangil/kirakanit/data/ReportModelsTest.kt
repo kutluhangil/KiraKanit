@@ -32,11 +32,10 @@ class ReportModelsTest {
         )
         assertEquals(9, created.rooms.size)
 
-        val withKiler = repo.addCustomRoom(created.id, "Kiler")
-        assertNotNull(withKiler)
-        assertEquals(10, withKiler!!.rooms.size)
+        val withKiler = requireNotNull(repo.addCustomRoom(created.id, "Kiler"))
+        assertEquals(10, withKiler.rooms.size)
 
-        var latest = withKiler!!
+        var latest = withKiler
         for (room in created.rooms) {
             for (step in CaptureStep.standardSteps) {
                 val payload = "android-${room.name}-${step.key}".toByteArray(Charsets.UTF_8)
@@ -176,6 +175,68 @@ class ReportModelsTest {
             assertEquals(1, repo2.reports.size)
             assertEquals("Üsküdar Daire", repo2.reports.first().propertyLabel)
             assertEquals(1, repo2.reports.first().completedRoomCount)
+        } finally {
+            tmpDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun turkeyDetailsGhostOverlayMediaDeletionAndRemoteStatusSyncWork() {
+        val tmpDir = kotlin.io.path.createTempDirectory("kk-android-tr").toFile()
+        try {
+            val storeFile = java.io.File(tmpDir, "store.json")
+            val mediaDir = java.io.File(tmpDir, "media")
+            val repo = ReportRepository(emptyList(), storageFile = storeFile, mediaDir = mediaDir)
+            val tr = TurkeyHandoverDetails(
+                apartmentType = ApartmentType.ONE_PLUS_ONE,
+                furnished = true,
+                paintCondition = PaintCondition.FRESHLY_PAINTED,
+                paintNote = "Beyaz",
+                keys = KeyInventory(doorKeys = 3, lockChanged = true, buildingTags = 2, garageRemotes = 1, mailboxKeys = 1, siteCards = 1),
+                deposit = DepositInfo(amount = "35.000", currency = "TL", paymentMethod = "IBAN / Havale"),
+                duesCleared = true
+            )
+            val moveIn = repo.createPropertyReport(
+                label = "Moda 1+1",
+                addressText = "Caferağa",
+                city = "İstanbul",
+                turkeyDetails = tr
+            )
+            assertEquals(ApartmentType.ONE_PLUS_ONE.defaultRooms.size, moveIn.rooms.size)
+            assertEquals(8, moveIn.keyCount)
+            assertEquals(true, moveIn.fixtures.contains("Buzdolabı"))
+            assertEquals(true, moveIn.turkeyDetails.pdfSummaryLines().any { it.contains("35.000 TL") })
+
+            val salon = moveIn.rooms.first { it.name == "Salon" }
+            val payload = "photo-bytes".toByteArray(Charsets.UTF_8)
+            val (_, media) = repo.addCapturedMedia(moveIn.id, salon.id, "wide", payload)!!
+            repo.addDamage(
+                moveIn.id,
+                salon.id,
+                media.id,
+                dev.kutluhangil.kirakanit.core.integrity.NormalizedCircle(0.4, 0.5, 0.12),
+                "Çizik",
+                dev.kutluhangil.kirakanit.core.integrity.DamageSeverity.SCRATCH
+            )
+            val withMeter = repo.updateMeter(moveIn.id, dev.kutluhangil.kirakanit.core.integrity.MeterKind.WATER, "218", true, "ISKI-999")
+            assertEquals("ISKI-999", withMeter!!.meters.first { it.kind == dev.kutluhangil.kirakanit.core.integrity.MeterKind.WATER }.subscriberNo)
+
+            val moveOut = repo.createMoveOutReport(moveIn.id)!!
+            val ghostFile = repo.ghostOverlayFile(moveOut.id, "Salon", "wide")
+            assertNotNull(ghostFile)
+            assertEquals(true, ghostFile!!.exists())
+
+            val afterDelete = repo.deleteMedia(moveIn.id, salon.id, media.id)!!
+            assertEquals(0, afterDelete.rooms.first { it.id == salon.id }.media.size)
+            assertEquals(0, afterDelete.rooms.first { it.id == salon.id }.damages.size)
+
+            val synced = repo.applyRemoteStatus(
+                moveIn.id,
+                ReportStatus.LOCKED,
+                listOf(ApprovalRecord("a1", "ev@ornek.tr", "approved", null, "ev@ornek.tr", "88.241", afterDelete.manifestSha256, "2026-12-31T00:00:00Z"))
+            )
+            assertEquals(ReportStatus.LOCKED, synced!!.status)
+            assertEquals(1, synced.approvals.size)
         } finally {
             tmpDir.deleteRecursively()
         }

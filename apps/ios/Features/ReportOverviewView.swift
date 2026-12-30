@@ -14,6 +14,7 @@ public struct ReportOverviewView: View {
     @State private var detailRoomTarget: RoomRecord?
     @State private var annotateTarget: (roomId: String, media: MediaRecord)?
     @State private var showDamagesAndMeters = false
+    @State private var showTurkeyDetails = false
     @State private var showApprovalSheet = false
     @State private var showPaywall = false
     @State private var showAddRoomPrompt = false
@@ -154,6 +155,11 @@ public struct ReportOverviewView: View {
                     authManager: authManager,
                     uploadQueue: uploadQueue
                 )
+            }
+        }
+        .sheet(isPresented: $showTurkeyDetails) {
+            if let report = store.activeReport {
+                TurkeyDetailsEditorSheet(store: store, report: report)
             }
         }
         .sheet(isPresented: $showPaywall) {
@@ -302,6 +308,13 @@ public struct ReportOverviewView: View {
                     .foregroundStyle(KiraKanitTokens.Colors.ink(for: scheme))
                 Spacer()
                 HStack(spacing: 12) {
+                    Button {
+                        showTurkeyDetails = true
+                    } label: {
+                        Label("Teslim", systemImage: "key.fill")
+                            .font(KiraKanitFont.body(13, weight: .semibold))
+                            .foregroundStyle(KiraKanitTokens.Colors.primary(for: scheme))
+                    }
                     Button {
                         showDamagesAndMeters = true
                     } label: {

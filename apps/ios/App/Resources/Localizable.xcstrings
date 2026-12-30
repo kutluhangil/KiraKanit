@@ -115,7 +115,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Document the property at move-in so your evidence is ready at move-out."
+            "value": "Document the property at move-in so your dated handover record is ready at move-out."
           }
         }
       }
@@ -132,7 +132,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "KiraKanıt does not issue a legal deed; it creates a timestamped, tamper-evident record."
+            "value": "KiraKanıt does not issue a notarized deed or qualified e-signature; it creates a dated, SHA-256 verifiable handover record."
           }
         }
       }

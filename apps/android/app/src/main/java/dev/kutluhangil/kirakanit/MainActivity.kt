@@ -118,6 +118,7 @@ import dev.kutluhangil.kirakanit.ui.DamagesAndMetersScreen
 import dev.kutluhangil.kirakanit.ui.GuidedCaptureScreen
 import dev.kutluhangil.kirakanit.ui.PropertyFormScreen
 import dev.kutluhangil.kirakanit.ui.RoomDetailScreen
+import dev.kutluhangil.kirakanit.ui.TurkeyDetailsEditorScreen
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.LocalDate
@@ -196,6 +197,7 @@ fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
     }
     var showPropertyForm by rememberSaveable { mutableStateOf(false) }
     var showDamagesAndMeters by rememberSaveable { mutableStateOf(false) }
+    var showTurkeyDetails by rememberSaveable { mutableStateOf(false) }
     var showApproval by rememberSaveable { mutableStateOf(false) }
     var showPaywallDialog by rememberSaveable { mutableStateOf(false) }
     var showAddRoomDialog by rememberSaveable { mutableStateOf(false) }
@@ -237,6 +239,17 @@ fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
                 repository.updateMeter(activeReport.id, kind, value, true, subscriberNo)?.let { report = it }
             },
             onClose = { showDamagesAndMeters = false }
+        )
+        return
+    }
+
+    if (showTurkeyDetails && activeReport != null) {
+        TurkeyDetailsEditorScreen(
+            report = activeReport,
+            onSave = { details ->
+                repository.updateTurkeyDetails(activeReport.id, details)?.let { report = it }
+            },
+            onClose = { showTurkeyDetails = false }
         )
         return
     }
@@ -424,7 +437,8 @@ fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
                             onAddProperty = { showPropertyForm = true },
                             onAddCustomRoom = { showAddRoomDialog = true },
                             onOpenApproval = { showApproval = true },
-                            onOpenDamagesAndMeters = { showDamagesAndMeters = true }
+                            onOpenDamagesAndMeters = { showDamagesAndMeters = true },
+                            onOpenTurkeyDetails = { showTurkeyDetails = true }
                         )
                     }
                     Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
@@ -496,7 +510,8 @@ fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
                                     onAddProperty = { showPropertyForm = true },
                                     onAddCustomRoom = { showAddRoomDialog = true },
                                     onOpenApproval = { showApproval = true },
-                                    onOpenDamagesAndMeters = { showDamagesAndMeters = true }
+                                    onOpenDamagesAndMeters = { showDamagesAndMeters = true },
+                                    onOpenTurkeyDetails = { showTurkeyDetails = true }
                                 )
                             }
                         }
@@ -751,7 +766,8 @@ private fun ReportOverviewContent(
     onAddProperty: () -> Unit,
     onAddCustomRoom: () -> Unit,
     onOpenApproval: () -> Unit,
-    onOpenDamagesAndMeters: () -> Unit
+    onOpenDamagesAndMeters: () -> Unit,
+    onOpenTurkeyDetails: () -> Unit
 ) {
     val ext = LocalKiraKanitColors.current
     var showReportPicker by remember { mutableStateOf(false) }
@@ -810,8 +826,11 @@ private fun ReportOverviewContent(
         }
 
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Giriş", "Çıkış", "Hasar & Sayaç").forEach { label ->
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf("Giriş", "Çıkış", "Teslim & Depozito", "Hasar & Sayaç").forEach { label ->
                     val selected = selectedKindLabel == label
                     val shape = RoundedCornerShape(if (selected) KiraKanitRadius.chip else 10.dp)
                     Box(
@@ -820,9 +839,13 @@ private fun ReportOverviewContent(
                             .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background)
                             .then(if (!selected) Modifier.border(1.dp, MaterialTheme.colorScheme.outline, shape) else Modifier)
                             .clickable {
-                                if (label == "Hasar & Sayaç") onOpenDamagesAndMeters() else onSelectKindChip(label)
+                                when (label) {
+                                    "Hasar & Sayaç" -> onOpenDamagesAndMeters()
+                                    "Teslim & Depozito" -> onOpenTurkeyDetails()
+                                    else -> onSelectKindChip(label)
+                                }
                             }
-                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
                         Text(
                             text = label,

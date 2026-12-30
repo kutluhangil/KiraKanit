@@ -207,4 +207,65 @@ final class KiraKanitAppTests: XCTestCase {
         purchases.applyEntitlement(productId: KiraKanitProductId.reportPack)
         XCTAssertTrue(purchases.canExportOrShare(isDemoReport: false))
     }
+
+    func testTurkeyFeaturesRoomGalleryGhostOverlayAndPdfVerificationUrl() throws {
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("kk-tr-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        let store = KiraKanitStore(storageURL: tmpDir.appendingPathComponent("store.json"), loadDemoIfEmpty: false)
+        let tr = TurkeyHandoverDetails(
+            apartmentType: .onePlusOne,
+            furnished: true,
+            paintCondition: .freshlyPainted,
+            paintNote: "Silinebilir beyaz",
+            keys: KeyInventory(doorKeys: 3, lockChanged: true, buildingTags: 2, garageRemotes: 1, mailboxKeys: 1, siteCards: 1),
+            deposit: DepositInfo(amount: "35.000", currency: "TL", paymentMethod: "IBAN / Havale"),
+            duesCleared: true
+        )
+        let moveIn = store.createPropertyReport(
+            label: "Moda 1+1",
+            addressText: "Caferağa Mah.",
+            city: "İstanbul",
+            floorUnit: "Kat 1",
+            keyCount: tr.keys.totalCount,
+            parties: [PartyMember(name: "Ali", role: .tenant)],
+            fixtures: InspectionReport.defaultFixtures(furnished: true),
+            turkeyDetails: tr
+        )
+        XCTAssertEqual(moveIn.rooms.count, ApartmentType.onePlusOne.defaultRoomNames.count)
+        XCTAssertEqual(moveIn.keyCount, 8)
+        XCTAssertTrue(moveIn.fixtures.contains("Buzdolabı"))
+
+        let salon = try XCTUnwrap(moveIn.rooms.first(where: { $0.name == "Salon" }))
+        let jpeg = PdfReportGenerator.makeSyntheticJpeg(width: 400, height: 300, seed: 42, quality: 0.7)
+        let media = try XCTUnwrap(store.addCapturedMedia(reportId: moveIn.id, roomId: salon.id, stepKey: "wide", rawBytes: jpeg))
+        let dmg = try XCTUnwrap(store.addDamage(reportId: moveIn.id, roomId: salon.id, mediaId: media.id, circle: NormalizedCircle(centerX: 0.4, centerY: 0.5, radius: 0.12), note: "Çizik", severity: .scratch))
+
+        store.updateDamage(reportId: moveIn.id, roomId: salon.id, damageId: dmg.id, note: "Derin çizik", severity: .broken, existedAtMoveIn: true)
+        XCTAssertEqual(store.activeReport?.rooms.first(where: { $0.id == salon.id })?.damages.first?.note, "Derin çizik")
+
+        store.updateMeter(reportId: moveIn.id, kind: .water, value: "218", subscriberNo: "ISKI-999", ocrConfirmed: true)
+        XCTAssertEqual(store.activeReport?.meters.first(where: { $0.kind == .water })?.subscriberNo, "ISKI-999")
+
+        // Verify PDF includes Turkey summary, subscriber no, wet-signature block, and verification URL
+        let built = ReportPdfBuilder.buildPdf(for: try XCTUnwrap(store.activeReport), store: store)
+        let doc = try XCTUnwrap(PDFDocument(data: built.data))
+        let text = doc.string ?? ""
+        XCTAssertTrue(text.contains("ISKI-999"))
+        XCTAssertTrue(text.contains("35.000 TL"))
+        XCTAssertTrue(text.contains("/dogrula/"))
+        XCTAssertTrue(text.contains("Islak İmza"))
+
+        // Move-out report provides 30% ghost overlay bytes from move-in for matching room & step
+        let moveOut = try XCTUnwrap(store.createMoveOutReport(fromMoveInId: moveIn.id))
+        let ghost = store.ghostOverlayData(forMoveOutReportId: moveOut.id, roomName: "Salon", stepKey: "wide")
+        XCTAssertEqual(ghost, jpeg)
+
+        // Delete media cleans up associated damages in draft
+        store.deleteMedia(reportId: moveIn.id, roomId: salon.id, mediaId: media.id)
+        let updatedMoveIn = try XCTUnwrap(store.reports.first(where: { $0.id == moveIn.id }))
+        XCTAssertTrue(updatedMoveIn.rooms.first(where: { $0.id == salon.id })?.media.isEmpty ?? false)
+        XCTAssertTrue(updatedMoveIn.rooms.first(where: { $0.id == salon.id })?.damages.isEmpty ?? false)
+    }
 }

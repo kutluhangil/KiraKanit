@@ -89,12 +89,12 @@ flowchart LR
 
 <img src="docs/media/divider.svg" width="100%" alt="">
 
-## Screens, routes & Edge Functions
+## Screens, routes & self-hosted API
 
 | Surface | Path / Entry | Role |
 |---|---|---|
-| **iOS App** | `apps/ios/Features/` | `RootView` (TabView / `NavigationSplitView`), `ReportOverviewView`, `PropertyFormView`, `GuidedCaptureView`, `DamageAnnotationView`, `DamagesAndMetersView`, `ComparisonPaneView`, `ApprovalAndVersionSheet`, `PdfPreviewSheet`, `PaywallSheet` |
-| **Android App** | `apps/android/app/` | `MainActivity` (adaptive rail / bottom bar + `FoldingFeature`), `PropertyFormScreen`, `GuidedCaptureScreen`, `DamageAnnotationScreen`, `DamagesAndMetersScreen`, `ApprovalAndVersionScreen`, `AndroidPdfReportExporter` (`FileProvider`) |
+| **iOS App** | `apps/ios/Features/` | `RootView` (TabView / `NavigationSplitView`), `ReportOverviewView`, `RoomDetailView`, `TurkeyDetailsEditorSheet`, `PropertyFormView`, `GuidedCaptureView`, `DamageAnnotationView`, `DamagesAndMetersView`, `ComparisonPaneView`, `ApprovalAndVersionSheet`, `PdfPreviewSheet`, `PaywallSheet` |
+| **Android App** | `apps/android/app/` | `MainActivity` (adaptive rail / bottom bar + `FoldingFeature`), `RoomDetailScreen`, `TurkeyDetailsEditorScreen`, `PropertyFormScreen`, `GuidedCaptureScreen`, `DamageAnnotationScreen`, `DamagesAndMetersScreen`, `ApprovalAndVersionScreen`, `AndroidPdfReportExporter` (`FileProvider`) |
 | **Web & Self-Hosted API** | `apps/web/src/app/` | `/`, `/health`, `/gizlilik`, `/dogrula/[manifest]`, `/onay/[token]`, `/api/otp`, `/api/approve`, `/api/v1/{auth,media,reports}/*` (with rate-limiting, 5-try OTP lock, and `/api/v1/reports/[id]/status` sync) backed by Node 24 SQLite WAL + 15-min HMAC-signed private media |
 
 <img src="docs/media/divider.svg" width="100%" alt="">
@@ -104,11 +104,11 @@ flowchart LR
 | Layer | Status |
 |---|---|
 | Shared tokens, strings & 18 integrity vectors | Complete — generated cleanly for iOS and Android (`node tools/validate-integrity.mjs`) |
-| iOS app (`KiraKanitCore`, `KiraKanitTests`, `KiraKanitUITests`) | Complete — Keychain self-hosted Auth (Email OTP + Sign in with Apple), cloud sync & share link, StoreKit 2 paywall enforcement, clock-drift PDF note, district geocoding, optional wet-signature PDF block, 3 package tests, 8 app tests, and XCUITest passing on `iPhone Duo` |
-| Android app (`:core:integrity`, `:app`, `WorkManager`, `FoldingFeature`) | Complete — multi-page photo/font PDF exporter with optional wet-signature block, ML Kit meter OCR, ≤60 s video capture, Play Billing KTX, self-hosted Auth/sync, real comparison/annotation bitmaps, unit tests and debug APK passing |
-| Self-hosted API & Web (`apps/web`) | Live — deployed on `macmini-server` (Türkiye) via Node 24 + SQLite WAL + Docker + Cloudflare Tunnel at `https://kirakanit.kutluhangil.dev` |
+| iOS app (`KiraKanitCore`, `KiraKanitTests`, `KiraKanitUITests`) | Complete — Keychain self-hosted Auth (Email OTP + Sign in with Apple), cloud sync & share link, StoreKit 2 paywall enforcement, Turkey handover editor, live `AVCaptureSession` + move-in ghost overlay, PDF QR + damage circles + wet-signature block, 3 core tests, 9 app tests, and XCUITest passing on `iPhone Duo` |
+| Android app (`:core:integrity`, `:app`, `WorkManager`, `FoldingFeature`) | Complete — multi-page photo/font PDF exporter with QR, damage circles & optional wet-signature block, Turkey handover editor, `CameraX` + move-in ghost overlay, ML Kit meter OCR, ≤60 s video capture, Play Billing KTX, self-hosted Auth/sync, unit tests and debug APK passing |
+| Self-hosted API & Web (`apps/web`) | Live — deployed on `macmini-server` (Türkiye) via Node 24 + SQLite WAL + Docker + Cloudflare Tunnel at `https://kirakanit.kutluhangil.dev` with live `RESEND_API_KEY` OTP delivery and automated SQLite/HMAC tests (`apps/web/scripts/test-server-logic.mjs`) |
 | Legal & KVKK review | Complete — TBK 316/334/335, HMK 198/199/202/205/400, Law No. 5070, TKHK 61 & 2024 KVKK md. 9/10/11 reviewed and applied ([hukuki-arastirma-ve-inceleme.md](docs/legal/hukuki-arastirma-ve-inceleme.md)) |
-| Remaining external steps | Setting `RESEND_API_KEY` in `apps/web/deploy/.env` for live OTP email delivery, and App Store / Play Console TL pricing + submission |
+| Remaining external steps | App Store Connect & Google Play Console TL pricing + submission |
 
 <img src="docs/media/divider.svg" width="100%" alt="">
 
@@ -136,8 +136,8 @@ xcodebuild -project apps/ios/KiraKanit.xcodeproj -scheme KiraKanit -destination 
 # Android unit tests & debug APK
 cd apps/android && ./gradlew testDebugUnitTest assembleDebug
 
-# Web approval & privacy app
-cd apps/web && npm install && npm run build
+# Web approval, privacy & self-hosted API tests/build
+cd apps/web && npm install && node scripts/test-server-logic.mjs && npm run build
 ```
 
 Server deployment environment variables (`apps/web/deploy/.env`, names only): `APP_SECRET`, `RESEND_API_KEY`, `MAIL_FROM`.
@@ -145,8 +145,7 @@ Server deployment environment variables (`apps/web/deploy/.env`, names only): `A
 ```
 apps/ios/         SwiftUI Liquid Glass app, Packages/KiraKanitCore, Tests & UITests
 apps/android/     Jetpack Compose M3 Expressive app, core/integrity, core/designsystem
-apps/web/         Next.js 16 counterparty approval (/onay/[token]), /gizlilik, Docker config
-supabase/         0001_initial_schema.sql (10 RLS tables) & Edge Functions
+apps/web/         Next.js 16 self-hosted SQLite API, /onay/[token], /dogrula/[manifest], /gizlilik, Docker config
 shared/           tokens.json, strings/{tr,en}.json, fixtures/integrity/vectors.json, fonts/
 tools/            gen-tokens.mjs, gen-strings.mjs, validate-integrity.mjs
 docs/             design-handoff/, legal/, store/, faz-0-spike-raporu.md, media/
