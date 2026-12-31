@@ -110,5 +110,15 @@ function writeAndroidXml(dict, folder) {
 const outTr = writeAndroidXml(tr, 'values');
 const outEn = writeAndroidXml(en, 'values-en');
 
+// The approval page names stored values (rooms, steps, damage) exactly as the apps do.
+const webKeys = Object.keys(tr).filter((k) => /^(room_|step_|severity_|meter_(electric|water|gas)$|role_|paint_|home_duplex|currency_|pay_|system_|report_kind_|status_|legal_boundary)/.test(k) && !k.endsWith('_hint') && !/^room_(not|summary|detail)/.test(k));
+const pick = (dict) => Object.fromEntries(webKeys.map((k) => [k, dict[k]]));
+const webOut = path.join(rootDir, 'apps/web/src/lib/strings.ts');
+fs.writeFileSync(
+  webOut,
+  `// GENERATED FILE, DO NOT EDIT. Source: shared/strings. Regenerate: node tools/gen-strings.mjs\nexport const STRINGS = ${JSON.stringify({ tr: pick(tr), en: pick(en) }, null, 2)} as const;\n`,
+  'utf8'
+);
+console.log(`Generated ${webOut}`);
 console.log(`Generated ${xcstringsOut}`);
 console.log(`Generated ${outTr}, ${outEn}`);

@@ -342,4 +342,8 @@
     <string name="auth_signed_in_apple" formatted="false">Apple ile giriş yapıldı.</string>
     <string name="auth_signed_out" formatted="false">Çıkış yapıldı.</string>
     <string name="auth_account_deleted" formatted="false">Hesabın ve sunucudaki kayıtların silindi.</string>
+    <string name="demo_note_floor" formatted="false">Pencere yanı parkede yüzeysel çizik</string>
+    <string name="demo_note_wall" formatted="false">Klima alt duvarında boya lekesi</string>
+    <string name="demo_note_worktop" formatted="false">Tezgâh sol köşede ince çizik</string>
+    <string name="demo_note_crack" formatted="false">Duvarda çatlak</string>
 </resources>

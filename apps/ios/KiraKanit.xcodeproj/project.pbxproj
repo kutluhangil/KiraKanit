@@ -28,6 +28,7 @@
 		636960813ADC8460FA7B82D1 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = C89529067C4454CAF543912B /* Localizable.xcstrings */; };
 		6D159FF44C4E9D1B9C248DB3 /* Tokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10ACF3E7B9674C9F942E74AC /* Tokens.swift */; };
 		71FBCC999199DA6A012B9B58 /* GuidedCaptureView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 442D4DB2ED1ECD40A31FE040 /* GuidedCaptureView.swift */; };
+		720598C8D9763CF34130E965 /* StoreScreenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD91C3095720066BDF31E552 /* StoreScreenshots.swift */; };
 		796306485DA8983527565894 /* DamageAnnotationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2868D6E75AA9B95691116F20 /* DamageAnnotationView.swift */; };
 		7EFA0499555A6D8BEABEDB73 /* RoomFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD31139861BEE1F4041D68C /* RoomFlow.swift */; };
 		84A68F02D64B81B1026745DF /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 8FD277C2465C03241C7F249F /* Assets.xcassets */; };
@@ -116,6 +117,7 @@
 		C72C11D4850B017241E73249 /* RoomsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomsView.swift; sourceTree = "<group>"; };
 		C89529067C4454CAF543912B /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		D6EACDB2871665390F2B93D3 /* L.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = L.swift; sourceTree = "<group>"; };
+		DD91C3095720066BDF31E552 /* StoreScreenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreScreenshots.swift; sourceTree = "<group>"; };
 		EC19110CAA97C6DC45737268 /* red_hat_display_600.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = red_hat_display_600.ttf; sourceTree = "<group>"; };
 		ECE344222D0370A528E1AE85 /* red_hat_display_700.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = red_hat_display_700.ttf; sourceTree = "<group>"; };
 		EDAB184BABFD3FD2A51A7607 /* KiraKanit.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = KiraKanit.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -277,6 +279,7 @@
 			isa = PBXGroup;
 			children = (
 				56BDD220BF7782B170715560 /* KiraKanitUITests.swift */,
+				DD91C3095720066BDF31E552 /* StoreScreenshots.swift */,
 			);
 			path = UITests;
 			sourceTree = "<group>";
@@ -450,6 +453,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				CEF3252A1E24D4A940EC4DAF /* KiraKanitUITests.swift in Sources */,
+				720598C8D9763CF34130E965 /* StoreScreenshots.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

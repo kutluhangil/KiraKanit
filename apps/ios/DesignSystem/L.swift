@@ -426,4 +426,8 @@ public enum L {
     public static var authSignedInApple: String { String(localized: "auth_signed_in_apple") }
     public static var authSignedOut: String { String(localized: "auth_signed_out") }
     public static var authAccountDeleted: String { String(localized: "auth_account_deleted") }
+    public static var demoNoteFloor: String { String(localized: "demo_note_floor") }
+    public static var demoNoteWall: String { String(localized: "demo_note_wall") }
+    public static var demoNoteWorktop: String { String(localized: "demo_note_worktop") }
+    public static var demoNoteCrack: String { String(localized: "demo_note_crack") }
 }

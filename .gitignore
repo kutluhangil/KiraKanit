@@ -44,3 +44,5 @@ apps/android/local.properties
 *.p12
 *.mobileprovision
 key.properties
+
+*.tsbuildinfo

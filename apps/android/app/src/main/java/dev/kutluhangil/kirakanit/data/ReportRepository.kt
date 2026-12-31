@@ -1,5 +1,6 @@
 package dev.kutluhangil.kirakanit.data
 
+import dev.kutluhangil.kirakanit.R
 import dev.kutluhangil.kirakanit.core.integrity.CaptureStep
 import dev.kutluhangil.kirakanit.core.integrity.DamageSeverity
 import dev.kutluhangil.kirakanit.core.integrity.IntegrityEngine
@@ -26,7 +27,8 @@ import kotlinx.serialization.json.Json
 class ReportRepository(
     initialReports: List<InspectionReport> = listOf(InspectionReport.demoReport()),
     private val storageFile: File? = null,
-    private val mediaDir: File? = null
+    private val mediaDir: File? = null,
+    private val text: (Int) -> String = { "" }
 ) {
     private var recoveredBackupName: String? = null
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
@@ -75,7 +77,7 @@ class ReportRepository(
     }
 
     fun loadDemo() {
-        if (_reports.none { it.id == InspectionReport.DEMO_ID }) _reports.add(InspectionReport.demoReport())
+        if (_reports.none { it.id == InspectionReport.DEMO_ID }) _reports.add(InspectionReport.demoReport(text))
         persist()
     }
 
@@ -648,7 +650,7 @@ class ReportRepository(
                     id = UUID.randomUUID().toString(),
                     mediaId = "${DEMO_MOVE_OUT_MEDIA}walls",
                     circle = NormalizedCircle(0.62, 0.38, 0.13),
-                    note = "Duvarda çatlak",
+                    note = text(R.string.demo_note_crack),
                     severity = DamageSeverity.BROKEN
                 )
             )

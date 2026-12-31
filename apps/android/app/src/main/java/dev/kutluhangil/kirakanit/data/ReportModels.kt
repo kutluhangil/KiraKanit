@@ -1,5 +1,6 @@
 package dev.kutluhangil.kirakanit.data
 
+import dev.kutluhangil.kirakanit.R
 import dev.kutluhangil.kirakanit.core.integrity.CaptureStep
 import dev.kutluhangil.kirakanit.core.integrity.DamageSeverity
 import dev.kutluhangil.kirakanit.core.integrity.IntegrityEngine
@@ -248,7 +249,8 @@ data class InspectionReport(
                 "Perdeler ve aydınlatmalar"
             ) else listOf("Kombi (çalışıyor)", "Ankastre ocak ve davlumbaz", "Perdeler")
 
-        fun demoReport(): InspectionReport {
+        /** [text] turns a string resource into the language of the phone; the screens that draw only the model leave it out. */
+        fun demoReport(text: (Int) -> String = { "" }): InspectionReport {
             fun makeMedia(roomId: String, count: Int): List<MediaRecord> =
                 (0 until count).map { idx ->
                     val step = CaptureStep.standardSteps[idx % CaptureStep.standardSteps.size]
@@ -269,8 +271,8 @@ data class InspectionReport(
                     sort = 1,
                     media = makeMedia("r-salon", 14),
                     damages = listOf(
-                        DamageRecord("d-1", "demo-r-salon-1", NormalizedCircle(0.34, 0.58, 0.12), "Pencere yanı parkede yüzeysel çizik", DamageSeverity.SCRATCH, true),
-                        DamageRecord("d-2", "demo-r-salon-2", NormalizedCircle(0.65, 0.42, 0.10), "Klima alt duvarında boya lekesi", DamageSeverity.STAIN, true)
+                        DamageRecord("d-1", "demo-r-salon-1", NormalizedCircle(0.34, 0.58, 0.12), text(R.string.demo_note_floor), DamageSeverity.SCRATCH, true),
+                        DamageRecord("d-2", "demo-r-salon-2", NormalizedCircle(0.65, 0.42, 0.10), text(R.string.demo_note_wall), DamageSeverity.STAIN, true)
                     )
                 ),
                 RoomRecord(
@@ -279,7 +281,7 @@ data class InspectionReport(
                     sort = 2,
                     media = makeMedia("r-mutfak", 11),
                     damages = listOf(
-                        DamageRecord("d-3", "demo-r-mutfak-0", NormalizedCircle(0.28, 0.48, 0.14), "Tezgâh sol köşede ince çizik", DamageSeverity.SCRATCH, true)
+                        DamageRecord("d-3", "demo-r-mutfak-0", NormalizedCircle(0.28, 0.48, 0.14), text(R.string.demo_note_worktop), DamageSeverity.SCRATCH, true)
                     )
                 ),
                 RoomRecord(id = "r-banyo", name = "Banyo", sort = 3),

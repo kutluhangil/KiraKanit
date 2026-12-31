@@ -199,6 +199,7 @@ public struct PdfPreviewSheet: View {
                         ShareLink(item: url) {
                             Label(L.actionShare, systemImage: "square.and.arrow.up")
                         }
+                        .tint(KK.action)
                     }
                 }
             }

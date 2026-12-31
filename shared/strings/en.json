@@ -343,5 +343,9 @@
   "infoplist_NSCameraUsageDescription": "The camera is used to add photos of rooms, damage and meters to your report.",
   "infoplist_NSMicrophoneUsageDescription": "The microphone is used to record sound when you film a room.",
   "infoplist_NSPhotoLibraryUsageDescription": "Used to add the room, damage and meter photos you choose to your report.",
-  "infoplist_NSLocationWhenInUseUsageDescription": "Your location is used once, when you tap the button, to fill in the district and city."
+  "infoplist_NSLocationWhenInUseUsageDescription": "Your location is used once, when you tap the button, to fill in the district and city.",
+  "demo_note_floor": "Light scratch on the floor by the window",
+  "demo_note_wall": "Paint stain on the wall under the air conditioner",
+  "demo_note_worktop": "Fine scratch on the left corner of the worktop",
+  "demo_note_crack": "Crack in the wall"
 }

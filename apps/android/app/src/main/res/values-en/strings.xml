@@ -342,4 +342,8 @@
     <string name="auth_signed_in_apple" formatted="false">Signed in with Apple.</string>
     <string name="auth_signed_out" formatted="false">Signed out.</string>
     <string name="auth_account_deleted" formatted="false">Your account and its server records were deleted.</string>
+    <string name="demo_note_floor" formatted="false">Light scratch on the floor by the window</string>
+    <string name="demo_note_wall" formatted="false">Paint stain on the wall under the air conditioner</string>
+    <string name="demo_note_worktop" formatted="false">Fine scratch on the left corner of the worktop</string>
+    <string name="demo_note_crack" formatted="false">Crack in the wall</string>
 </resources>

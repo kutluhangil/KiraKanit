@@ -1324,7 +1324,7 @@ public final class KiraKanitStore {
             DamageRecord(
                 mediaId: "demo-cikis-walls",
                 circle: NormalizedCircle(centerX: 0.62, centerY: 0.38, radius: 0.13),
-                note: "Duvarda çatlak",
+                note: L.demoNoteCrack,
                 severity: .broken
             )
         )
@@ -1399,8 +1399,8 @@ public final class KiraKanitStore {
                 sort: 1,
                 media: salonMedia,
                 damages: [
-                    DamageRecord(mediaId: "demo-salon-1", circle: NormalizedCircle(centerX: 0.34, centerY: 0.58, radius: 0.12), note: "Pencere yanı parkede yüzeysel çizik", severity: .scratch, existedAtMoveIn: true),
-                    DamageRecord(mediaId: "demo-salon-2", circle: NormalizedCircle(centerX: 0.65, centerY: 0.42, radius: 0.10), note: "Klima alt duvarında boya lekesi", severity: .stain, existedAtMoveIn: true)
+                    DamageRecord(mediaId: "demo-salon-1", circle: NormalizedCircle(centerX: 0.34, centerY: 0.58, radius: 0.12), note: L.demoNoteFloor, severity: .scratch, existedAtMoveIn: true),
+                    DamageRecord(mediaId: "demo-salon-2", circle: NormalizedCircle(centerX: 0.65, centerY: 0.42, radius: 0.10), note: L.demoNoteWall, severity: .stain, existedAtMoveIn: true)
                 ]
             ),
             RoomRecord(
@@ -1409,7 +1409,7 @@ public final class KiraKanitStore {
                 sort: 2,
                 media: mutfakMedia,
                 damages: [
-                    DamageRecord(mediaId: "demo-mutfak-0", circle: NormalizedCircle(centerX: 0.28, centerY: 0.48, radius: 0.14), note: "Tezgâh sol köşede ince çizik", severity: .scratch, existedAtMoveIn: true)
+                    DamageRecord(mediaId: "demo-mutfak-0", circle: NormalizedCircle(centerX: 0.28, centerY: 0.48, radius: 0.14), note: L.demoNoteWorktop, severity: .scratch, existedAtMoveIn: true)
                 ]
             ),
             RoomRecord(id: "r-banyo", name: "Banyo", sort: 3),

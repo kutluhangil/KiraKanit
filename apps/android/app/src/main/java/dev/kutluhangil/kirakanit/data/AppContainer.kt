@@ -12,7 +12,8 @@ class AppContainer(context: Context) {
     val repository = ReportRepository(
         initialReports = emptyList(),
         storageFile = File(app.filesDir, "kirakanit-store-v1.json"),
-        mediaDir = mediaDir
+        mediaDir = mediaDir,
+        text = app::getString
     )
     val uploads = UploadQueueManager(File(app.filesDir, "upload-queue-v1.json"))
     val server = KiraKanitServerClient(app)

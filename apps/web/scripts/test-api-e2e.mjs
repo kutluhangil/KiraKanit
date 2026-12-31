@@ -270,10 +270,16 @@ try {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ token: inviteToken, email: "evsahibi@example.com", otp: testOtp, decision: "approved" }),
     });
+  const page = (url, lang = "tr") => fetch(`${baseUrl}${url}`, { headers: { "Accept-Language": lang } }).then((r) => r.text());
+  const openPage = await page(`/onay/${inviteToken}`);
+  assert.ok(openPage.includes("Yanıtını ver") && openPage.includes("b@example.com"), "The link must show the report and who sent it");
+  assert.ok((await page(`/onay/${inviteToken}`, "en")).includes("Give your answer"));
+
   const edited = structuredClone(syncPayloadB);
   edited.meters[0].value = "9999";
   assert.equal((await syncAs(edited)).status, 200);
   assert.equal((await approve()).status, 409, "Edited content must not be approved through the old link");
+  assert.ok((await page(`/onay/${inviteToken}`)).includes("Tutanak sonradan değişti"), "An outdated link must say so");
   assert.equal((await syncAs(syncPayloadB)).status, 200);
 
   // Valid approval locks report -> 200
@@ -289,6 +295,27 @@ try {
   const lockedStatus = await fetch(`${baseUrl}/api/v1/reports/rep-b1/status`, { headers: { Authorization: `Bearer ${tokenB}` } }).then((r) => r.json());
   assert.deepEqual(lockedStatus.approvals.map((a) => a.party_name), ["Kiracı B", "Ev Sahibi B"]);
   assert.equal(lockedStatus.approvals[0].verified_email, "b@example.com");
+
+  assert.ok((await page(`/onay/${inviteToken}`)).includes("Çatı kapandı"));
+  const verifyPage = await page(`/dogrula/${manifestB}`, "en");
+  assert.ok(verifyPage.includes("This fingerprint is on record") && verifyPage.includes("Locked"));
+  assert.ok(!verifyPage.includes("Kiracı B"), "The verification page must not reveal names");
+
+  // Public pages, their languages and the not-found page
+  for (const [url, expected] of [
+    ["/", "Evin ilk hâli"],
+    ["/en", "Keep the home"],
+    ["/gizlilik", 'lang="tr"'],
+    ["/kosullar", 'lang="tr"'],
+    ["/en/privacy", 'lang="en"'],
+    ["/en/terms", 'lang="en"'],
+  ]) {
+    const res = await fetch(`${baseUrl}${url}`);
+    assert.equal(res.status, 200, url);
+    assert.ok((await res.text()).includes(expected), `${url} must contain ${expected}`);
+  }
+  assert.equal((await fetch(`${baseUrl}/yok`)).status, 404);
+  assert.ok((await page("/onay/gecersiz")).includes("Bu bağlantı artık geçerli değil"));
 
   // Replaying same invite token -> 409
   const replayApprove = await fetch(`${baseUrl}/api/approve`, {

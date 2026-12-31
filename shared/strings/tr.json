@@ -343,5 +343,9 @@
   "infoplist_NSCameraUsageDescription": "Oda, hasar ve sayaç fotoğraflarını tutanağa eklemek için kamera kullanılır.",
   "infoplist_NSMicrophoneUsageDescription": "Oda videosu çekerken sesi kaydetmek için mikrofon kullanılır.",
   "infoplist_NSPhotoLibraryUsageDescription": "Seçtiğin oda, hasar ve sayaç fotoğraflarını tutanağa eklemek için kullanılır.",
-  "infoplist_NSLocationWhenInUseUsageDescription": "Dokunduğunda ilçe ve şehir alanını doldurmak için konum bir kez kullanılır."
+  "infoplist_NSLocationWhenInUseUsageDescription": "Dokunduğunda ilçe ve şehir alanını doldurmak için konum bir kez kullanılır.",
+  "demo_note_floor": "Pencere yanı parkede yüzeysel çizik",
+  "demo_note_wall": "Klima alt duvarında boya lekesi",
+  "demo_note_worktop": "Tezgâh sol köşede ince çizik",
+  "demo_note_crack": "Duvarda çatlak"
 }

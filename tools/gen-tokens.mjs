@@ -3,6 +3,7 @@
  * Reads shared/tokens/tokens.json and generates:
  *  - apps/ios/DesignSystem/Tokens.swift
  *  - apps/android/core/designsystem/src/main/java/dev/kutluhangil/kirakanit/core/designsystem/Tokens.kt
+ *  - apps/web/src/styles/tokens.css and apps/web/src/lib/tokens.ts
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -196,6 +197,39 @@ for (const [mode, folder] of [['light', 'values'], ['dark', 'values-night']]) {
     'utf8'
   );
   console.log(`Generated ${xmlOut}`);
+}
+const cssVars = (mode) =>
+  Object.entries(tokens.color[mode])
+    .map(([k, v]) => `  --${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}: ${v};`)
+    .join('\n');
+const webNote = 'GENERATED FILE, DO NOT EDIT. Source: shared/tokens/tokens.json. Regenerate: node tools/gen-tokens.mjs';
+const webFiles = {
+  'apps/web/src/styles/tokens.css': `/* ${webNote} */
+:root {
+  color-scheme: light dark;
+${cssVars('light')}
+${Object.entries(tokens.radius).map(([k, v]) => `  --radius-${k}: ${v}px;`).join('\n')}
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+${cssVars('dark').replace(/^/gm, '  ')}
+  }
+}
+`,
+  'apps/web/src/lib/tokens.ts': `// ${webNote}
+export const COLORS = ${JSON.stringify(tokens.color, null, 2)} as const;
+
+export const MODEL = ${JSON.stringify(tokens.model, null, 2)} as const;
+
+export const MOTION = ${JSON.stringify(tokens.motion, null, 2)} as const;
+`,
+};
+for (const [file, content] of Object.entries(webFiles)) {
+  const out = path.join(rootDir, file);
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  fs.writeFileSync(out, content, 'utf8');
+  console.log(`Generated ${out}`);
 }
 console.log(`Generated ${swiftOut}`);
 console.log(`Generated ${ktOut}`);
