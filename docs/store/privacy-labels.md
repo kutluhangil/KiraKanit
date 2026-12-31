@@ -1,25 +1,41 @@
-# Mağaza Gizlilik Etiketleri (App Store Privacy Nutrition Label & Google Play Data Safety)
+# Gizlilik formları
 
-## Özet
-- **Reklam / Takip (ATT):** Yok (`NSPrivacyTracking = false`). Hiçbir veri reklam ağlarıyla veya veri aracılarıyla paylaşılmaz.
-- **Yerel öncelikli:** Fotoğraflar, hasar notları ve sayaç kayıtları kullanıcı bulut yedekleme veya karşı taraf onayı başlatana kadar yalnızca cihazda saklanır.
-- **Sunucu ve Alt İşleyiciler:**
-  - Ana arka uç ve depolama: Türkiye'de barındırılan özel KiraKanıt sunucusu (`kirakanit.kutluhangil.dev`, TLS 1.3 / Cloudflare Tunnel, SQLite WAL + 15 dakikalık HMAC imzalı özel medya erişimi).
-  - E-posta iletimi (yalnız tek kullanımlık 6 haneli giriş/onay kodu için): Resend API (`kutluhangil.dev` alan adından).
+Uygulama hesap açmadan kullanılırsa hiçbir kayıt cihazdan çıkmaz. Aşağıdakiler yalnız oturum açıldığında toplanır. Oturum açıkken fotoğraf ve videolar çekildikçe sunucuya yüklenir.
 
-## Toplanan Veri Kategorileri (Yalnız bulut hesabı / onay paylaşımı açıldığında)
+## App Store: App Privacy
 
-| Kategori | Açıklama | Amaç | Kimlikle Bağlı mı? | Takip İçin mi? |
-|---|---|---|---|---|
-| İletişim Bilgileri — E-posta ve Ad | Kullanıcı ve taraf tanımı, tek kullanımlık onay kodu | Uygulama İşlevselliği | Evet | Hayır |
-| İletişim Bilgileri — Fiziksel Adres | Taşınmazın açık adresi, kat/daire ve ili | Uygulama İşlevselliği | Evet | Hayır |
-| Kullanıcı İçeriği — Fotoğraf/Video & Notlar | Oda fotoğrafları/videoları, hasar notları, sayaç ve depozito kayıtları | Uygulama İşlevselliği | Evet | Hayır |
-| Kimlik Bilgileri — Kullanıcı Kimliği | Sunucu kullanıcı kimliği / Apple `sub` eşleştirmesi | Uygulama İşlevselliği | Evet | Hayır |
-| Yaklaşık Konum (Yalnız iOS, isteğe bağlı) | Kullanıcı "Konumdan doldur" düğmesine basarsa yalnız il/ilçe metni | Uygulama İşlevselliği | Evet (mülk iliyle kaydedilirse) | Hayır |
-| Kısmi IP (Yalnız web onayında ilk iki oktet) | Karşı taraf onay kaydı bütünlüğü (tam IP saklanmaz) | Uygulama İşlevselliği | Hayır | Hayır |
+Takip yok. Her veri türü: kimliğe bağlı, yalnız "App Functionality". `apps/ios/App/PrivacyInfo.xcprivacy` ile aynıdır.
 
-> **Android notu:** Android uygulaması konum izni istemez; Google Play Data Safety formunda Konum "Toplanmıyor" olarak işaretlenmelidir.
+| Tür | Ne |
+|---|---|
+| Name | Tutanaktaki tarafların adı |
+| Email Address | Oturum ve onay kodu |
+| Physical Address | Evin adresi |
+| Photos or Videos | Oda çekimleri |
+| Other User Content | Hasar notları, sayaçlar, depozito ve teslim bilgileri |
+| User ID | Hesap kimliği |
+| Coarse Location | "Konumdan doldur" ile yazılan il ve ilçe |
 
-## Hesap ve Veri Silme (App Store 5.1.1(v) & Google Play)
-- Uygulama içi: **Ayarlar > Hesabı ve tüm kayıtları kalıcı olarak sil** (önce sunucu veritabanı + `auth_otps` + medya dosyalarını siler, sunucu onayı gelmeden yerel veriyi silip bulutu sahipsiz bırakmaz).
-- Web ve iletişim: `https://kirakanit.kutluhangil.dev/gizlilik` · `destek@kutluhangil.dev`
+## Google Play: Data safety
+
+- Veri toplanıyor: evet. Üçüncü tarafla paylaşılıyor: hayır (barındırma ve e-posta gönderimi hizmet sağlayıcıdır).
+- Aktarımda şifreli: evet. Silme isteği: uygulama içinden (Ayarlar) ve `https://kirakanit.kutluhangil.dev/gizlilik` üzerinden.
+- Bütün türler isteğe bağlı, amaç "App functionality".
+
+| Kategori | Tür |
+|---|---|
+| Personal info | Name, Email address, User IDs, Address |
+| Photos and videos | Photos, Videos |
+| App activity | Other user-generated content |
+
+Android konum istemez. Satın almayı Google Play işler, uygulama ödeme bilgisi görmez.
+
+## Google Play: diğer beyanlar
+
+| Form | Yanıt |
+|---|---|
+| Reklam | Yok |
+| Uygulama erişimi | Giriş gerekmeden incelenir, bkz. `review-notes.md` |
+| Hedef kitle | 18 yaş ve üstü |
+| Haber, sağlık, finans, resmî kurum | Hayır |
+| İçerik derecelendirme | Yardımcı uygulama; şiddet, cinsellik, kumar yok; kullanıcılar birbirleriyle sohbet etmez |

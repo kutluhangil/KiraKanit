@@ -1,16 +1,18 @@
 <div align="center">
 
-<img src="docs/media/hero.svg" alt="KiraKanıt — room-by-room rental handover record with SHA-256 photo fingerprints, side-by-side move-in and move-out comparison, and dual-party locked approval" width="100%">
+<img src="docs/media/hero.svg" alt="KiraKanıt: a paper model of a rented home stands up room by room, two people approve, and the roof closes" width="100%">
 
 <p>
-  <img alt="iOS" src="https://img.shields.io/badge/iOS%2026%2B-SwiftUI%20Liquid%20Glass-1d3b6e?style=for-the-badge&labelColor=0b121d">
-  <img alt="Android" src="https://img.shields.io/badge/Android-Compose%20M3%20Expressive-c46a00?style=for-the-badge&labelColor=0b121d">
-  <img alt="Web" src="https://img.shields.io/badge/Self--Hosted%20API%20%26%20Web-Next.js%2016%20%C2%B7%20SQLite-1d3b6e?style=for-the-badge&labelColor=0b121d">
-  <img alt="Integrity" src="https://img.shields.io/badge/Integrity-SHA--256%20Manifest-9db8ec?style=for-the-badge&labelColor=0b121d">
+  <img alt="iOS" src="https://img.shields.io/badge/iOS%2026%2B-SwiftUI-cf3d19?style=for-the-badge&labelColor=0c211d">
+  <img alt="Android" src="https://img.shields.io/badge/Android%2010%2B-Jetpack%20Compose-e4572e?style=for-the-badge&labelColor=0c211d">
+  <img alt="Web" src="https://img.shields.io/badge/Web%20%26%20API-Next.js%2016%20%C2%B7%20SQLite-f7db8c?style=for-the-badge&labelColor=0c211d">
+  <img alt="Integrity" src="https://img.shields.io/badge/Every%20photo-SHA--256-bfd9d3?style=for-the-badge&labelColor=0c211d">
 </p>
 
-<p><em>Document a rental property room by room at move-in, let both sides approve without requiring an app install,<br>
-and compare move-out side by side against SHA-256 fingerprinted records in a Turkish PDF report.</em></p>
+<p><em>Photograph a rental room by room at move-in, let the other side approve from a link without installing anything,<br>
+and see what really changed at move-out.</em></p>
+
+<p><a href="https://kirakanit.kutluhangil.dev/en"><b>kirakanit.kutluhangil.dev</b></a></p>
 
 </div>
 
@@ -26,16 +28,20 @@ In Türkiye, security deposit disputes usually come down to what the apartment l
 
 <img src="docs/media/divider.svg" width="100%" alt="">
 
-## Running on iOS 27 & iPhone Duo
+## The home is the interface
+
+The app draws the apartment as a paper model. A room you have not captured is a dashed outline; capture it and its walls and furniture stand up. When both sides approve, the roof comes down and that version locks. The same model, drawn from the same rules, is on iOS, Android and the website.
 
 <table>
   <tr>
-    <td width="50%" align="center"><img src="docs/store/screenshots/iphone-18-pro-main.png" alt="KiraKanıt on iPhone 18 Pro with Liquid Glass tab bar and room progress card" width="320"></td>
-    <td width="50%" align="center"><img src="docs/store/screenshots/iphone-duo-cover.png" alt="KiraKanıt on iPhone Duo cover display with Source Serif 4 typography and room pills" width="320"></td>
+    <td width="33%"><img src="docs/store/screenshots/app-store/iphone-6.3/en/1-report.png" alt="The paper model of an apartment with one room still missing"></td>
+    <td width="33%"><img src="docs/store/screenshots/app-store/iphone-6.3/en/3-damage.png" alt="A circle dragged over an old scratch on a photo"></td>
+    <td width="33%"><img src="docs/store/screenshots/app-store/iphone-6.3/en/4-locked.png" alt="The model with its roof closed after two approvals"></td>
   </tr>
   <tr>
-    <td align="center"><code>iPhone 18 Pro</code> · Liquid Glass tab bar, room progress pills, pending amber status</td>
-    <td align="center"><code>iPhone Duo</code> · cover display; inner 7.6" screen switches to 3-column <code>NavigationSplitView</code></td>
+    <td align="center"><code>Report</code> the model and the next room</td>
+    <td align="center"><code>Damage</code> circle, size and kind</td>
+    <td align="center"><code>Approval</code> two approvals close the roof</td>
   </tr>
 </table>
 
@@ -54,10 +60,12 @@ In Türkiye, security deposit disputes usually come down to what the apartment l
 | **No-app counterparty web approval** | `apps/web` (`/onay/[token]`) serves 15-minute HMAC-signed private media URLs directly from the self-hosted server, verifies email with a 6-digit single-use OTP, records only the first two IP octets, and locks the report. |
 | **Immutable locking & versioning** | SQLite trigger (`trg_prevent_locked_report_mutation`) and local stores block edits once approved; modifications spawn `v+1` while retaining prior locked versions. |
 | **Move-out comparison** | Clones the move-in room template, carries existing damages forward with a `Girişte vardı` badge, and pairs photos by `step_key` using a haptic drag slider on phones or crease-cleared side-by-side panes on foldables. |
-| **Turkish PDF export + QR verification** | Generates `KiraKanit_<il>_<tarih>_<giris\|cikis>_v<n>.pdf` with embedded `Source Serif 4` / `Inter` fonts, cover verification QR (`/dogrula/<manifest_sha256>`), Turkey handover summary, photos with drawn damage circles, SHA-256 appendix, optional wet-signature lines (HMK md. 205/1), and legal disclaimer (150-photo benchmark: **3.89 MB**). |
+| **Turkish PDF export + QR verification** | One document with the cover, photos and damage circles, meters, handover details, approvals and the fingerprint appendix. The QR on the cover opens `/dogrula/<manifest_sha256>`, which compares the fingerprint with the record on the server. |
 | **Resumable background uploads** | Persistent upload queues on iOS (`ServerMediaTransport`) and Android (`WorkManager` `CoroutineWorker` with Wi-Fi-only option) resume cleanly after disconnects with server-side SHA-256 verification. |
-| **Foldable & tabletop postures** | iOS `NavigationSplitView` on `.regular` width (`iPhone Duo` inner display); Android `WindowInfoTracker` `FoldingFeature` tabletop capture posture and 28 dp center crease clearance. |
-| **Local-first & KVKK-compliant (Türkiye-hosted)** | Data stays on-device until the user shares or backs up; self-hosted Türkiye backend (`macmini-server`, SQLite WAL + private media directory) avoids cross-border storage transfers (KVKK md. 9); in-app account/data deletion and `/gizlilik` policy included. Zero tracking, zero ads. |
+| **Large screens** | iOS switches to a sidebar on wide displays (iPad, the inner iPhone Duo screen); Android uses a rail on wide windows and keeps controls clear of a fold. |
+| **Two languages** | Turkish and English in the apps, on the website and on the approval page. The PDF stays in Turkish. |
+| **Free to start** | The first two rooms are free. The Report Pack, a one-time purchase, opens every room, the PDF, approval by link and comparison. There is no subscription. |
+| **Local first, hosted in Türkiye** | Without an account nothing leaves the phone. After sign-in, photos are uploaded as they are taken to a self-hosted server in Türkiye (SQLite WAL and a private media folder). Deleting the account in the app deletes the server records and files. |
 
 <img src="docs/media/divider.svg" width="100%" alt="">
 
@@ -93,28 +101,31 @@ flowchart LR
 
 | Surface | Path / Entry | Role |
 |---|---|---|
-| **iOS App** | `apps/ios/Features/` | `RootView` (TabView / `NavigationSplitView`), `ReportOverviewView`, `RoomDetailView`, `TurkeyDetailsEditorSheet`, `PropertyFormView`, `GuidedCaptureView`, `DamageAnnotationView`, `DamagesAndMetersView`, `ComparisonPaneView`, `ApprovalAndVersionSheet`, `PdfPreviewSheet`, `PaywallSheet` |
-| **Android App** | `apps/android/app/` | `MainActivity` (adaptive rail / bottom bar + `FoldingFeature`), `RoomDetailScreen`, `TurkeyDetailsEditorScreen`, `PropertyFormScreen`, `GuidedCaptureScreen`, `DamageAnnotationScreen`, `DamagesAndMetersScreen`, `ApprovalAndVersionScreen`, `AndroidPdfReportExporter` (`FileProvider`) |
-| **Web & Self-Hosted API** | `apps/web/src/app/` | `/`, `/health`, `/gizlilik`, `/dogrula/[manifest]`, `/onay/[token]`, `/api/otp`, `/api/approve`, `/api/v1/{auth,media,reports}/*` (with rate-limiting, 5-try OTP lock, and `/api/v1/reports/[id]/status` sync) backed by Node 24 SQLite WAL + 15-min HMAC-signed private media |
+| **iOS app** | `apps/ios/Features/` | `RootView` (tabs or sidebar), `ReportOverviewView`, `RoomsView`, `RoomDetailView`, `GuidedCaptureView`, `DamageAnnotationView`, `DamageAndMetersViews`, `ComparisonView`, `ApprovalView`, `PdfExportSheet`, `SettingsView` |
+| **Android app** | `apps/android/app/` | `RootScreen`, `OverviewScreen`, `RoomsScreen`, `RoomDetailScreen`, `CaptureScreen`, `DamagesMetersScreen`, `ComparisonScreen`, `ApprovalScreen`, `PdfScreen`, `SettingsScreen` |
+| **Website** | `/`, `/en` | What the app does, with an opening film of the model |
+| **Legal pages** | `/gizlilik`, `/kosullar`, `/en/privacy`, `/en/terms` | Privacy and terms in both languages |
+| **Approval** | `/onay/[token]` | The other side reviews, approves with an emailed code or objects. Try `/onay/demo` |
+| **Verification** | `/dogrula/[manifest]` | Checks a PDF fingerprint without showing personal data |
+| **API** | `/api/otp`, `/api/approve`, `/api/v1/{auth,media,reports}/*`, `/health` | Rate limits, a five-try code lock, ownership checks, database triggers that refuse edits to a locked report |
 
 <img src="docs/media/divider.svg" width="100%" alt="">
 
 ## Where it stands
 
-| Layer | Status |
+| Part | Status |
 |---|---|
-| Shared tokens, strings & 18 integrity vectors | Complete — generated cleanly for iOS and Android (`node tools/validate-integrity.mjs`) |
-| iOS app (`KiraKanitCore`, `KiraKanitTests`, `KiraKanitUITests`) | Complete — Keychain self-hosted Auth (Email OTP + Sign in with Apple), cloud sync & share link, StoreKit 2 paywall enforcement, Turkey handover editor, live `AVCaptureSession` + move-in ghost overlay, PDF QR + damage circles + wet-signature block, 3 core tests, 9 app tests, and XCUITest passing on `iPhone Duo` |
-| Android app (`:core:integrity`, `:app`, `WorkManager`, `FoldingFeature`) | Complete — multi-page photo/font PDF exporter with QR, damage circles & optional wet-signature block, Turkey handover editor, `CameraX` + move-in ghost overlay, ML Kit meter OCR, ≤60 s video capture, Play Billing KTX, self-hosted Auth/sync, unit tests and debug APK passing |
-| Self-hosted API & Web (`apps/web`) | Live — deployed on `macmini-server` (Türkiye) via Node 24 + SQLite WAL + Docker + Cloudflare Tunnel at `https://kirakanit.kutluhangil.dev` with live `RESEND_API_KEY` OTP delivery and automated SQLite/HMAC tests (`apps/web/scripts/test-server-logic.mjs`) |
-| Legal & KVKK review | Complete — TBK 316/334/335, HMK 198/199/202/205/400, Law No. 5070, TKHK 61 & 2024 KVKK md. 9/10/11 reviewed and applied ([hukuki-arastirma-ve-inceleme.md](docs/legal/hukuki-arastirma-ve-inceleme.md)) |
-| Remaining external steps | App Store Connect & Google Play Console TL pricing + submission |
+| Website and API | Live at [kirakanit.kutluhangil.dev](https://kirakanit.kutluhangil.dev), on a home server behind Cloudflare Tunnel |
+| iOS | 1.0.0 (1) uploaded to App Store Connect, not submitted for review yet |
+| Android | Signed release bundle builds, not on Google Play yet |
+| Tests | 24 iOS app and UI tests, 26 Android unit tests, 18 integrity vectors shared by Node, Swift and Kotlin, and an end-to-end run against the standalone web server |
+| Not verified yet | A purchase in the App Store sandbox, camera and video on a physical phone, Sign in with Apple token revocation |
 
 <img src="docs/media/divider.svg" width="100%" alt="">
 
 ## Türkçe özet
 
-**KiraKanıt**, kiracı ve ev sahiplerinin eve girişte ve çıkışta taşınmazın durumunu oda oda fotoğraflayıp kayda geçirmesi için geliştirilmiş yerel iOS (SwiftUI Liquid Glass), Android (Jetpack Compose Material 3 Expressive) ve web onay uygulamasıdır. Her oda 6 adımlı rehberli çekimle kaydedilir; orijinal fotoğraf ve en fazla 60 saniyelik videolar sıkıştırılmadan cihazda SHA-256 ile damgalanır, hasar noktaları normalize koordinatla işaretlenir ve elektrik/su/doğalgaz sayaçları OCR destekli onaylanır. Karşı taraf uygulama indirmeden web bağlantısından tek kullanımlık e-posta koduyla tutanağı onaylar veya itiraz notu düşer; onaylanan sürüm kilitlenir ve değişiklik yeni sürüm (`v+1`) açar. Çıkış tutanağı girişteki hasarları "Girişte vardı" rozetiyle taşır, giriş ve çıkış fotoğraflarını yan yana karşılaştırır ve Türkçe PDF tutanak üretir.
+**KiraKanıt**, kiracı ve ev sahiplerinin eve girişte ve çıkışta taşınmazın durumunu oda oda fotoğraflayıp kayda geçirmesi için geliştirilmiş yerel iOS (SwiftUI), Android (Jetpack Compose) ve web onay uygulamasıdır. Her oda 6 adımlı rehberli çekimle kaydedilir; orijinal fotoğraf ve en fazla 60 saniyelik videolar sıkıştırılmadan cihazda SHA-256 ile damgalanır, hasar noktaları normalize koordinatla işaretlenir ve elektrik/su/doğalgaz sayaçları OCR destekli onaylanır. Karşı taraf uygulama indirmeden web bağlantısından tek kullanımlık e-posta koduyla tutanağı onaylar veya itiraz notu düşer; onaylanan sürüm kilitlenir ve değişiklik yeni sürüm (`v+1`) açar. Çıkış tutanağı girişteki hasarları "Girişte vardı" rozetiyle taşır, giriş ve çıkış fotoğraflarını yan yana karşılaştırır ve Türkçe PDF tutanak üretir.
 
 <img src="docs/media/divider.svg" width="100%" alt="">
 
@@ -124,6 +135,11 @@ flowchart LR
 # Regenerate Swift & Kotlin design tokens and TR/EN string catalogs
 node tools/gen-tokens.mjs
 node tools/gen-strings.mjs
+
+# App icons and store pictures
+node tools/gen-icons.mjs
+node tools/gen-store-images.mjs <folder with raw captures>
+python3 tools/check-strings.py && python3 tools/check-store.py
 
 # Run cross-platform SHA-256, manifest, clock-drift, IP-prefix & Turkish-locale vectors
 node tools/validate-integrity.mjs
@@ -140,19 +156,19 @@ cd apps/android && ./gradlew testDebugUnitTest assembleDebug
 cd apps/web && npm install && node scripts/test-server-logic.mjs && npm run build
 ```
 
-Server deployment environment variables (`apps/web/deploy/.env`, names only): `APP_SECRET`, `RESEND_API_KEY`, `MAIL_FROM`.
+Server deployment environment variables (`apps/web/deploy/.env`, names only): `APP_SECRET`, `RESEND_API_KEY`, `MAIL_FROM`; for Sign in with Apple revocation `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`.
 
 ```
-apps/ios/         SwiftUI Liquid Glass app, Packages/KiraKanitCore, Tests & UITests
-apps/android/     Jetpack Compose M3 Expressive app, core/integrity, core/designsystem
-apps/web/         Next.js 16 self-hosted SQLite API, /onay/[token], /dogrula/[manifest], /gizlilik, Docker config
+apps/ios/         SwiftUI app, Packages/KiraKanitCore, Tests & UITests
+apps/android/     Jetpack Compose app, core/integrity, core/designsystem
+apps/web/         Next.js 16 self-hosted SQLite API, the website, the approval page, Docker config
 shared/           tokens.json, strings/{tr,en}.json, fixtures/integrity/vectors.json, fonts/
-tools/            gen-tokens.mjs, gen-strings.mjs, validate-integrity.mjs
+tools/            generators for tokens, strings, icons and store pictures; checks
 docs/             design-handoff/, legal/, store/, faz-0-spike-raporu.md, media/
 ```
 
 <div align="center">
 <br>
 <a href="https://github.com/kutluhangil"><img src="docs/media/signature.svg" width="100%" alt="Built by kutluhangil"></a>
-<sub>All rights reserved · KiraKanıt is a timestamped documentation tool, not legal advice or an e-signature service · apartment names and hashes in the banner are invented.</sub>
+<sub>All rights reserved · KiraKanıt is a timestamped documentation tool, not legal advice or an e-signature service · the home, names and hashes in the pictures are invented.</sub>
 </div>

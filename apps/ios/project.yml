@@ -26,6 +26,8 @@ targets:
       - package: KiraKanitCore
     entitlements:
       path: App/KiraKanit.entitlements
+      properties:
+        com.apple.developer.applesignin: [Default]
     info:
       path: App/Info.plist
       properties:

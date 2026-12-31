@@ -1,5 +1,8 @@
 # KiraKanıt — App Store & Production Readiness Audit Report
 
+> **31 Aralık 2026, Maket sonrası durum.** Bu rapor yeniden tasarımdan önce yazıldı; ekran ve düğme adları eskidir. Güncel yayın adımları [`RELEASE_RUNBOOK.md`](RELEASE_RUNBOOK.md) içindedir.
+> Düzeltme: rapordaki "Sign in with Apple entitlement tanımlı" ifadesi yanlıştı. `xcodegen` dosyayı her üretimde boşaltıyordu; yetki artık `project.yml` içinde ve imzalı arşivde doğrulandı.
+
 - **Denetim Tarihi:** 31 Aralık 2026
 - **Kapsam:** `apps/ios` (iOS/iPadOS 26+, Swift 6, SwiftUI), `apps/web` (Next.js 16.5.3 standalone, Node 24 built-in SQLite WAL, Cloudflare Tunnel `kirakanit.kutluhangil.dev`), `apps/android` (Kotlin/Compose — paylaşılan kontrat ve Release derlemesi), `.github/workflows/ci.yml`, `docs/store/`
 - **Ölçüm ve Derleme Ortamı:** macOS 26.3 (Apple Silicon), Xcode 27.3 (`27C47`), iOS SDK `27.3`, iOS Simülatör `iPhone Duo` (iOS 27.3), Node.js `v24.24.0`, Ev Sunucusu `macmini-server` (Ubuntu 24.04 LTS x86_64, Docker `node:24-alpine` + `cloudflared:2026.11.2`).

@@ -1,5 +1,8 @@
 # KiraKanıt — Test Report & Real Device Test Plan
 
+> **31 Aralık 2026, Maket sonrası durum.** Bu rapor yeniden tasarımdan önce yazıldı; ekran ve düğme adları eskidir. Güncel yayın adımları [`RELEASE_RUNBOOK.md`](RELEASE_RUNBOOK.md) içindedir.
+> Düzeltme: rapordaki "Sign in with Apple entitlement tanımlı" ifadesi yanlıştı. `xcodegen` dosyayı her üretimde boşaltıyordu; yetki artık `project.yml` içinde ve imzalı arşivde doğrulandı.
+
 - **Test Tarihi:** 31 Aralık 2026
 - **Ortam:** macOS 26.3 (Apple Silicon), Xcode 27.3 (`27C47`), iOS Simülatör `iPhone Duo` (iOS 27.3), Node.js `v24.24.0`, Gradle / Temurin JDK 21.
 

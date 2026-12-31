@@ -1,5 +1,8 @@
 # KiraKanıt — Apple App Store Readiness Checklist
 
+> **31 Aralık 2026, Maket sonrası durum.** Bu rapor yeniden tasarımdan önce yazıldı; ekran ve düğme adları eskidir. Güncel yayın adımları [`RELEASE_RUNBOOK.md`](RELEASE_RUNBOOK.md) içindedir.
+> Düzeltme: rapordaki "Sign in with Apple entitlement tanımlı" ifadesi yanlıştı. `xcodegen` dosyayı her üretimde boşaltıyordu; yetki artık `project.yml` içinde ve imzalı arşivde doğrulandı.
+
 - **Resmi Apple Doküman Kontrol Tarihi:** 31 Aralık 2026
 - **Kontrol Edilen Kaynaklar:** `developer.apple.com/app-store/review/guidelines/`, `developer.apple.com/support/upcoming-requirements/`, `developer.apple.com/documentation/bundleresources/privacy_manifest_files/`, `developer.apple.com/help/app-store-connect/`
 
