@@ -157,6 +157,7 @@
     <string name="share_link_footer" formatted="false">The other party approves with a code sent to their email, no app needed. Sending the link counts as your own approval. Photos are uploaded to the server at this step.</string>
     <string name="share_demo_footer" formatted="false">The sample report is not uploaded. This page shows what the other party would see.</string>
     <string name="share_recipient_title" formatted="false">Who will approve?</string>
+    <string name="field_recipient_party" formatted="false">Who approves</string>
     <string name="field_recipient_email" formatted="false">Other party\'s email</string>
     <string name="share_sign_in_title" formatted="false">Sign in first</string>
     <string name="share_sign_in_footer" formatted="false">Sending a link needs an account. In-person approval works without one.</string>
@@ -326,6 +327,7 @@
     <string name="error_incomplete_uploads">Files not uploaded: %1$s. Check your connection and try again.</string>
     <string name="error_session_expired" formatted="false">Your session has ended. Sign in again.</string>
     <string name="error_server">The server could not complete the request (%1$s). Try again shortly.</string>
+    <string name="server_message">%1$s</string>
     <string name="error_email_invalid" formatted="false">Enter a valid email.</string>
     <string name="error_code_required" formatted="false">Enter your email and the 6-digit code.</string>
     <string name="error_account_delete">The account could not be deleted: %1$s</string>

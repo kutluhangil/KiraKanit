@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import type { NextResponse } from "next/server";
+import { fail } from "./errors";
 
 interface Bucket {
   count: number;
@@ -29,6 +30,7 @@ function evictIfNeeded(now: number) {
  * Throttles expiration sweeps and enforces a hard cap so memory cannot grow unbounded.
  */
 export function checkRateLimit(
+  req: Request,
   key: string,
   maxRequests: number,
   windowMs: number
@@ -46,10 +48,7 @@ export function checkRateLimit(
     const retrySec = Math.max(1, Math.ceil((existing.resetAt - now) / 1000));
     return {
       allowed: false,
-      response: NextResponse.json(
-        { error: `Çok fazla istek gönderildi. Lütfen ${retrySec} saniye sonra tekrar deneyin.` },
-        { status: 429, headers: { "retry-after": String(retrySec) } }
-      ),
+      response: fail(req, "Çok fazla istek gönderildi. Biraz sonra yeniden dene.", 429, {}, { "retry-after": String(retrySec) }),
     };
   }
   existing.count += 1;

@@ -102,6 +102,7 @@ public enum ServerClientError: Error, LocalizedError {
     case demoReportNotSyncable
     case incompleteUploads(failedCount: Int)
     case httpFailure(statusCode: Int, message: String)
+    case missingMedia(ids: [String])
 
     public var errorDescription: String? {
         switch self {
@@ -118,6 +119,8 @@ public enum ServerClientError: Error, LocalizedError {
                 return L.errorSessionExpired
             }
             return msg.isEmpty ? L.errorServer(code) : msg
+        case .missingMedia(let ids):
+            return L.errorIncompleteUploads(ids.count)
         }
     }
 }
@@ -157,6 +160,7 @@ private struct AuthResponse: Decodable {
 
 private struct ErrorBody: Decodable {
     let error: String?
+    let missing_media: [String]?
 }
 
 @MainActor
@@ -443,7 +447,34 @@ public enum CloudSyncService {
         uploadQueue: UploadQueueManager,
         authManager: CloudAuthManager,
         session: CloudSession,
-        recipientEmail: String?
+        recipientEmail: String?,
+        recipientPartyId: String?
+    ) async throws -> ShareLinkResponse {
+        do {
+            return try await syncAndCreateLink(
+                report: report, store: store, uploadQueue: uploadQueue, authManager: authManager,
+                session: session, recipientEmail: recipientEmail, recipientPartyId: recipientPartyId
+            )
+        } catch ServerClientError.missingMedia(let ids) {
+            // Uploaded earlier under another account, or that account was deleted: send those files again.
+            ids.forEach { uploadQueue.removeJobs(forMediaId: $0) }
+            store.markMediaNotUploaded(reportId: report.id, mediaIds: Set(ids))
+            return try await syncAndCreateLink(
+                report: store.reports.first { $0.id == report.id } ?? report, store: store, uploadQueue: uploadQueue,
+                authManager: authManager, session: session, recipientEmail: recipientEmail, recipientPartyId: recipientPartyId
+            )
+        }
+    }
+
+    @MainActor
+    private static func syncAndCreateLink(
+        report: InspectionReport,
+        store: KiraKanitStore,
+        uploadQueue: UploadQueueManager,
+        authManager: CloudAuthManager,
+        session: CloudSession,
+        recipientEmail: String?,
+        recipientPartyId: String?
     ) async throws -> ShareLinkResponse {
         guard UUID(uuidString: report.id) != nil else {
             throw ServerClientError.demoReportNotSyncable
@@ -572,12 +603,11 @@ public enum CloudSyncService {
         }
 
         // 3. Create 7-day counterparty invite link
-        let counterpartyId = latest.parties.first(where: { $0.role != .tenant })?.id
         var shareDict: [String: Any] = [
             "report_id": latest.id,
             "manifest_sha256": manifest
         ]
-        if let counterpartyId { shareDict["party_id"] = counterpartyId }
+        if let recipientPartyId { shareDict["party_id"] = recipientPartyId }
         if let email = recipientEmail?.trimmingCharacters(in: .whitespacesAndNewlines), EmailValidation.isValid(email) {
             shareDict["recipient_email"] = email.lowercased()
         }
@@ -664,8 +694,9 @@ public enum CloudSyncService {
         let (data, response) = try await URLSession.shared.data(for: req)
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-            let msg = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error ?? ""
-            throw ServerClientError.httpFailure(statusCode: code, message: msg)
+            let body = try? JSONDecoder().decode(ErrorBody.self, from: data)
+            if let missing = body?.missing_media { throw ServerClientError.missingMedia(ids: missing) }
+            throw ServerClientError.httpFailure(statusCode: code, message: body?.error ?? "")
         }
         return data
     }

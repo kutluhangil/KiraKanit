@@ -157,6 +157,7 @@
     <string name="share_link_footer" formatted="false">Karşı taraf uygulama kurmadan, e-postasına gelen kodla onaylar. Bağlantıyı göndererek tutanağı sen de onaylamış olursun. Fotoğraflar bu adımda sunucuya yüklenir.</string>
     <string name="share_demo_footer" formatted="false">Örnek tutanak sunucuya yüklenmez. Karşı tarafın ne göreceğini bu sayfada inceleyebilirsin.</string>
     <string name="share_recipient_title" formatted="false">Kim onaylayacak?</string>
+    <string name="field_recipient_party" formatted="false">Onaylayacak kişi</string>
     <string name="field_recipient_email" formatted="false">Karşı tarafın e-postası</string>
     <string name="share_sign_in_title" formatted="false">Önce giriş yap</string>
     <string name="share_sign_in_footer" formatted="false">Bağlantı göndermek için hesap gerekir. Yüz yüze onay hesapsız çalışır.</string>
@@ -326,6 +327,7 @@
     <string name="error_incomplete_uploads">%1$s dosya yüklenemedi. Bağlantını kontrol edip yeniden dene.</string>
     <string name="error_session_expired" formatted="false">Oturumun sona erdi. Yeniden giriş yap.</string>
     <string name="error_server">Sunucu isteği tamamlayamadı (%1$s). Biraz sonra yeniden dene.</string>
+    <string name="server_message">%1$s</string>
     <string name="error_email_invalid" formatted="false">Geçerli bir e-posta gir.</string>
     <string name="error_code_required" formatted="false">E-postayı ve 6 haneli kodu gir.</string>
     <string name="error_account_delete">Hesap silinemedi: %1$s</string>

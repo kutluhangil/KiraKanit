@@ -11,6 +11,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import sharp from "sharp";
 
 const webDir = path.resolve(new URL("..", import.meta.url).pathname);
 const serverJs = path.join(webDir, ".next", "standalone", "server.js");
@@ -102,8 +103,7 @@ try {
     sha256(tokenB), userB, exp, now
   );
 
-  // Valid minimal JPEG bytes
-  const validJpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]), Buffer.from("jpeg-body-payload")]);
+  const validJpeg = await sharp({ create: { width: 1600, height: 1200, channels: 3, background: "#7dbb84" } }).jpeg().toBuffer();
   const validJpegSha = sha256(validJpeg);
 
   // 1. Magic-byte rejection: SVG disguised as .jpg -> 415
@@ -150,7 +150,7 @@ try {
   const syncPayloadB = {
     property: { id: "prop-b1", label: "Kadıköy B", city: "İstanbul" },
     report: { id: "rep-b1", kind: "move_in", version: 1, status: "approved", manifest_sha256: manifestB },
-    parties: [{ id: "pt-b1", name: "Kiracı B", role: "tenant" }],
+    parties: [{ id: "pt-b1", name: "Kiracı B", role: "tenant" }, { id: "pt-b2", name: "Ev Sahibi B", role: "landlord" }],
     rooms: [{
       id: "rm-b1",
       name: "Salon",
@@ -166,6 +166,27 @@ try {
     body: JSON.stringify(syncPayloadB),
   });
   assert.equal(syncB.status, 200);
+
+  // The arrival time is the server's own, never the client's.
+  const forged = structuredClone(syncPayloadB);
+  forged.rooms[0].media[0].received_at_server = "2001-01-01T00:00:00Z";
+  const syncAs = (payload, language) =>
+    fetch(`${baseUrl}/api/v1/reports/sync`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${tokenB}`, "Content-Type": "application/json", "Accept-Language": language ?? "tr-TR" },
+      body: JSON.stringify(payload),
+    });
+  assert.equal((await syncAs(forged)).status, 200);
+  assert.ok(db.prepare("SELECT received_at_server AS t FROM media WHERE id = 'm-b1'").get().t > "2026");
+
+  // A photo the server never received cannot enter a report; the answer speaks the caller's language.
+  const phantom = structuredClone(syncPayloadB);
+  phantom.rooms[0].media.push({ ...phantom.rooms[0].media[0], id: "m-b2", local_filename: "m-b2.jpg" });
+  const phantomRes = await syncAs(phantom, "en-GB,en;q=0.9");
+  assert.equal(phantomRes.status, 409);
+  const phantomJson = await phantomRes.json();
+  assert.deepEqual(phantomJson.missing_media, ["m-b2"]);
+  assert.match(phantomJson.error, /not on the server/);
 
   // Verify forged 'approved' was forced to 'draft'
   const statusB = await fetch(`${baseUrl}/api/v1/reports/rep-b1/status`, {
@@ -210,11 +231,18 @@ try {
   assert.equal(ownerRange.headers.get("x-content-type-options"), "nosniff");
   assert.ok((ownerRange.headers.get("cache-control") ?? "").includes("no-store"));
 
+  // Phones get a small preview, the original stays untouched
+  const preview = await fetch(`${baseUrl}/api/v1/media/m-b1?w=480`, { headers: { Authorization: `Bearer ${tokenB}` } });
+  assert.equal(preview.headers.get("content-type"), "image/webp");
+  assert.equal((await sharp(Buffer.from(await preview.arrayBuffer())).metadata()).width, 480);
+  const original = await fetch(`${baseUrl}/api/v1/media/m-b1`, { headers: { Authorization: `Bearer ${tokenB}` } });
+  assert.equal(sha256(Buffer.from(await original.arrayBuffer())), validJpegSha);
+
   // 7. Share + Counterparty OTP Approve -> Lock + Replay 409 + Disk Overwrite 409
   const shareRes = await fetch(`${baseUrl}/api/v1/reports/share`, {
     method: "POST",
     headers: { Authorization: `Bearer ${tokenB}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ report_id: "rep-b1", manifest_sha256: manifestB, recipient_email: "evsahibi@example.com" }),
+    body: JSON.stringify({ report_id: "rep-b1", manifest_sha256: manifestB, recipient_email: "evsahibi@example.com", party_id: "pt-b2" }),
   });
   assert.equal(shareRes.status, 200);
   const shareJson = await shareRes.json();
@@ -235,6 +263,19 @@ try {
   });
   assert.equal(wrongEmailApprove.status, 403);
 
+  // The link approves only what was sent: a later edit stops it, restoring the content revives it.
+  const approve = () =>
+    fetch(`${baseUrl}/api/approve`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: inviteToken, email: "evsahibi@example.com", otp: testOtp, decision: "approved" }),
+    });
+  const edited = structuredClone(syncPayloadB);
+  edited.meters[0].value = "9999";
+  assert.equal((await syncAs(edited)).status, 200);
+  assert.equal((await approve()).status, 409, "Edited content must not be approved through the old link");
+  assert.equal((await syncAs(syncPayloadB)).status, 200);
+
   // Valid approval locks report -> 200
   const okApprove = await fetch(`${baseUrl}/api/approve`, {
     method: "POST",
@@ -243,6 +284,11 @@ try {
   });
   assert.equal(okApprove.status, 200);
   assert.equal((await okApprove.json()).status, "locked");
+
+  // Both people are on record under their own names
+  const lockedStatus = await fetch(`${baseUrl}/api/v1/reports/rep-b1/status`, { headers: { Authorization: `Bearer ${tokenB}` } }).then((r) => r.json());
+  assert.deepEqual(lockedStatus.approvals.map((a) => a.party_name), ["Kiracı B", "Ev Sahibi B"]);
+  assert.equal(lockedStatus.approvals[0].verified_email, "b@example.com");
 
   // Replaying same invite token -> 409
   const replayApprove = await fetch(`${baseUrl}/api/approve`, {
@@ -289,7 +335,7 @@ try {
   assert.equal(fs.existsSync(path.join(mediaDir, userB)), false, "User B disk media directory must be deleted");
 
   db.close();
-  console.log("OK: All 12 real HTTP end-to-end security & workflow tests passed against Next.js 16.5.3 standalone.");
+  console.log("OK: All real HTTP end-to-end security & workflow tests passed against the standalone build.");
 } finally {
   child.kill("SIGTERM");
   fs.rmSync(tmpDir, { recursive: true, force: true });

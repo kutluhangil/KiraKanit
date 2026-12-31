@@ -2,12 +2,13 @@ import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { isValidEmail, issueSession, verifyOtpHash } from "@/lib/crypto";
 import { cleanupExpiredAuthRecords, getDb } from "@/lib/db";
+import { fail } from "@/lib/errors";
 import { checkRateLimit, clientIpKey } from "@/lib/rateLimit";
 
 const MAX_OTP_ATTEMPTS = 5;
 
 export async function POST(req: NextRequest) {
-  const rl = checkRateLimit(`auth-verify:${clientIpKey(req)}`, 15, 10 * 60 * 1000);
+  const rl = checkRateLimit(req, `auth-verify:${clientIpKey(req)}`, 15, 10 * 60 * 1000);
   if (!rl.allowed) return rl.response;
 
   try {
@@ -15,7 +16,7 @@ export async function POST(req: NextRequest) {
     const normalized = String(email ?? "").trim().toLowerCase();
     const trimmed = String(code ?? "").trim();
     if (!isValidEmail(normalized) || !/^\d{6}$/.test(trimmed)) {
-      return NextResponse.json({ error: "E-posta ve 6 haneli doğrulama kodu gerekli." }, { status: 400 });
+      return fail(req, "E-posta ve 6 haneli doğrulama kodu gerekli.", 400);
     }
 
     const db = getDb();
@@ -46,10 +47,7 @@ export async function POST(req: NextRequest) {
         new Date(latestOtp.expires_at).getTime() < Date.now()
       ) {
         db.exec("ROLLBACK");
-        return NextResponse.json(
-          { error: "Doğrulama kodu geçersiz, kilitlenmiş veya süresi dolmuş. Yeni kod isteyin." },
-          { status: 403 }
-        );
+        return fail(req, "Doğrulama kodu geçersiz veya süresi dolmuş. Yeni kod iste.", 403);
       }
 
       if (!verifyOtpHash(latestOtp.id, normalized, trimmed, latestOtp.otp_hash)) {
@@ -59,15 +57,7 @@ export async function POST(req: NextRequest) {
         );
         db.exec("COMMIT");
         const remaining = Math.max(0, MAX_OTP_ATTEMPTS - nextAttempts);
-        return NextResponse.json(
-          {
-            error:
-              remaining > 0
-                ? `Doğrulama kodu hatalı (kalan deneme: ${remaining}).`
-                : "Çok fazla hatalı deneme nedeniyle kod iptal edildi; yeni kod isteyin.",
-          },
-          { status: 403 }
-        );
+        return fail(req, "Doğrulama kodu hatalı.", 403, { remaining });
       }
 
       const nowIso = new Date().toISOString();
@@ -76,7 +66,7 @@ export async function POST(req: NextRequest) {
         .run(nowIso, latestOtp.id);
       if (Number(upd.changes) !== 1) {
         db.exec("ROLLBACK");
-        return NextResponse.json({ error: "Doğrulama kodu zaten kullanılmış." }, { status: 403 });
+        return fail(req, "Doğrulama kodu zaten kullanılmış.", 403);
       }
 
       let user = db
@@ -110,6 +100,6 @@ export async function POST(req: NextRequest) {
       throw innerErr;
     }
   } catch {
-    return NextResponse.json({ error: "Doğrulama sırasında hata oluştu." }, { status: 500 });
+    return fail(req, "Doğrulama sırasında hata oluştu.", 500);
   }
 }

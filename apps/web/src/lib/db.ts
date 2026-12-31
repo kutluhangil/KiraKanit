@@ -133,6 +133,14 @@ export function getDb(): DatabaseSync {
       height INTEGER
     );
 
+    -- What the server itself received, and when. Clients cannot set either.
+    CREATE TABLE IF NOT EXISTS uploads (
+      storage_path TEXT PRIMARY KEY,
+      owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      sha256 TEXT NOT NULL,
+      received_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS damages (
       id TEXT PRIMARY KEY,
       media_id TEXT NOT NULL REFERENCES media(id) ON DELETE CASCADE,
@@ -290,6 +298,10 @@ export function getDb(): DatabaseSync {
   ensureColumn(db, "reports", "tr_details_json", "TEXT NOT NULL DEFAULT '{}'");
   ensureColumn(db, "meters", "subscriber_no", "TEXT");
   ensureColumn(db, "report_invites", "otp_attempts", "INTEGER NOT NULL DEFAULT 0");
+  ensureColumn(db, "reports", "content_sha256", "TEXT");
+  ensureColumn(db, "report_invites", "content_sha256", "TEXT");
+  ensureColumn(db, "report_invites", "sender_email", "TEXT");
+  ensureColumn(db, "report_invites", "sender_ip_prefix", "TEXT");
 
   cachedDb = db;
   return db;

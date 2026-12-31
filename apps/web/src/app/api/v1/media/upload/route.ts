@@ -10,17 +10,19 @@ import {
   sha256Hex,
 } from "@/lib/crypto";
 import { getDb, getMediaRoot } from "@/lib/db";
+import { findUpload, recordUpload } from "@/lib/uploads";
+import { fail } from "@/lib/errors";
 import { checkRateLimit, clientIpKey } from "@/lib/rateLimit";
 
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // 50 MB (<=60s video or raw photo)
 
 export async function POST(req: NextRequest) {
-  const rl = checkRateLimit(`media-upload:${clientIpKey(req)}`, 120, 10 * 60 * 1000);
+  const rl = checkRateLimit(req, `media-upload:${clientIpKey(req)}`, 120, 10 * 60 * 1000);
   if (!rl.allowed) return rl.response;
 
   const user = authenticateRequest(req);
   if (!user) {
-    return NextResponse.json({ error: "Yetkisiz yükleme." }, { status: 401 });
+    return fail(req, "Yetkisiz istek.", 401);
   }
 
   const reportId = (req.headers.get("x-kirakanit-report-id") ?? "").trim();
@@ -28,7 +30,7 @@ export async function POST(req: NextRequest) {
   const expectedSha = (req.headers.get("x-kirakanit-sha256") ?? "").trim().toLowerCase();
 
   if (!isValidId(reportId) || !isValidMediaFilename(filename) || !/^[0-9a-f]{64}$/.test(expectedSha)) {
-    return NextResponse.json({ error: "Geçersiz medya üst bilgisi veya dosya adı." }, { status: 400 });
+    return fail(req, "Geçersiz medya üst bilgisi veya dosya adı.", 400);
   }
 
   // Enforce ownership and lock immutability if report already exists in SQLite
@@ -44,13 +46,10 @@ export async function POST(req: NextRequest) {
 
   if (existingRep) {
     if (existingRep.owner_id !== user.userId) {
-      return NextResponse.json({ error: "Bu tutanak başka bir hesaba ait." }, { status: 403 });
+      return fail(req, "Bu tutanak başka bir hesaba ait.", 403);
     }
     if (existingRep.status === "locked" || existingRep.locked_at) {
-      return NextResponse.json(
-        { error: "Kilitli tutanağa yeni medya yüklenemez veya üzerine yazılamaz." },
-        { status: 409 }
-      );
+      return fail(req, "Kilitli tutanağa yeni medya yüklenemez.", 409);
     }
   }
 
@@ -58,7 +57,7 @@ export async function POST(req: NextRequest) {
   if (contentLengthHeader) {
     const declared = Number(contentLengthHeader);
     if (!Number.isFinite(declared) || declared <= 0 || declared > MAX_UPLOAD_BYTES) {
-      return NextResponse.json({ error: "Medya boyutu geçersiz (en fazla 50 MB)." }, { status: 413 });
+      return fail(req, "Medya boyutu geçersiz (en fazla 50 MB).", 413);
     }
   }
 
@@ -67,27 +66,21 @@ export async function POST(req: NextRequest) {
   const relPath = path.join(user.userId, reportId, filename);
   const fullPath = path.resolve(root, relPath);
   if (!fullPath.startsWith(ownerRoot + path.sep)) {
-    return NextResponse.json({ error: "Geçersiz depolama yolu." }, { status: 400 });
+    return fail(req, "Geçersiz depolama yolu.", 400);
   }
 
   // Prevent overwriting existing physical evidence with different content
   if (fs.existsSync(fullPath)) {
     const existingSha = sha256Hex(fs.readFileSync(fullPath));
     if (existingSha === expectedSha) {
-      return NextResponse.json({
-        storage_path: relPath,
-        sha256: existingSha,
-        received_at_server: new Date().toISOString(),
-      });
+      const upload = findUpload(db, user.userId, relPath, expectedSha);
+      return NextResponse.json({ storage_path: relPath, sha256: existingSha, received_at_server: upload?.receivedAt });
     }
-    return NextResponse.json(
-      { error: "Aynı dosya adı farklı içerikle üzerine yazılamaz." },
-      { status: 409 }
-    );
+    return fail(req, "Aynı dosya adı farklı içerikle üzerine yazılamaz.", 409);
   }
 
   if (!req.body) {
-    return NextResponse.json({ error: "Boş medya gövdesi." }, { status: 400 });
+    return fail(req, "Boş medya gövdesi.", 400);
   }
 
   fs.mkdirSync(path.dirname(fullPath), { recursive: true });
@@ -110,7 +103,7 @@ export async function POST(req: NextRequest) {
         await reader.cancel();
         writeStream.destroy();
         fs.rmSync(tempPath, { force: true });
-        return NextResponse.json({ error: "Medya boyutu geçersiz (en fazla 50 MB)." }, { status: 413 });
+        return fail(req, "Medya boyutu geçersiz (en fazla 50 MB).", 413);
       }
 
       const buf = Buffer.from(value.buffer, value.byteOffset, value.byteLength);
@@ -136,36 +129,27 @@ export async function POST(req: NextRequest) {
 
     if (totalBytes === 0) {
       fs.rmSync(tempPath, { force: true });
-      return NextResponse.json({ error: "Boş medya gövdesi." }, { status: 400 });
+      return fail(req, "Boş medya gövdesi.", 400);
     }
 
     const detectedType = detectAllowedMediaMagic(Buffer.concat(headerChunks));
     if (!detectedType) {
       fs.rmSync(tempPath, { force: true });
-      return NextResponse.json(
-        { error: "Yalnızca JPEG, PNG, WebP veya MP4/MOV medya dosyaları kabul edilir." },
-        { status: 415 }
-      );
+      return fail(req, "Yalnızca JPEG, PNG, WebP veya MP4/MOV medya dosyaları kabul edilir.", 415);
     }
 
     const actualSha = hash.digest("hex");
     if (actualSha !== expectedSha) {
       fs.rmSync(tempPath, { force: true });
-      return NextResponse.json(
-        { error: "SHA-256 bütünlük doğrulaması eşleşmedi." },
-        { status: 422 }
-      );
+      return fail(req, "SHA-256 bütünlük doğrulaması eşleşmedi.", 422);
     }
 
     fs.renameSync(tempPath, fullPath);
-    return NextResponse.json({
-      storage_path: relPath,
-      sha256: actualSha,
-      received_at_server: new Date().toISOString(),
-    });
+    const receivedAt = recordUpload(db, user.userId, relPath, actualSha);
+    return NextResponse.json({ storage_path: relPath, sha256: actualSha, received_at_server: receivedAt });
   } catch {
     writeStream.destroy();
     fs.rmSync(tempPath, { force: true });
-    return NextResponse.json({ error: "Medya kaydedilirken hata oluştu." }, { status: 500 });
+    return fail(req, "Medya kaydedilirken hata oluştu.", 500);
   }
 }

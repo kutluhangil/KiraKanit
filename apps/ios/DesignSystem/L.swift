@@ -197,6 +197,7 @@ public enum L {
     public static var shareLinkFooter: String { String(localized: "share_link_footer") }
     public static var shareDemoFooter: String { String(localized: "share_demo_footer") }
     public static var shareRecipientTitle: String { String(localized: "share_recipient_title") }
+    public static var fieldRecipientParty: String { String(localized: "field_recipient_party") }
     public static var fieldRecipientEmail: String { String(localized: "field_recipient_email") }
     public static var shareSignInTitle: String { String(localized: "share_sign_in_title") }
     public static var shareSignInFooter: String { String(localized: "share_sign_in_footer") }
@@ -403,6 +404,9 @@ public enum L {
     public static var errorSessionExpired: String { String(localized: "error_session_expired") }
     public static func errorServer(_ a0: CustomStringConvertible) -> String {
         String(format: String(localized: "error_server"), a0.description)
+    }
+    public static func serverMessage(_ a0: CustomStringConvertible) -> String {
+        String(format: String(localized: "server_message"), a0.description)
     }
     public static var errorEmailInvalid: String { String(localized: "error_email_invalid") }
     public static var errorCodeRequired: String { String(localized: "error_code_required") }

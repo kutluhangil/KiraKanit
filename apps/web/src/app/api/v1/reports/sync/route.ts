@@ -1,6 +1,9 @@
+import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
-import { authenticateRequest, isValidId, isValidMediaFilename } from "@/lib/crypto";
+import { authenticateRequest, isValidId, isValidMediaFilename, sha256Hex } from "@/lib/crypto";
 import { getDb } from "@/lib/db";
+import { findUpload } from "@/lib/uploads";
+import { fail } from "@/lib/errors";
 import { checkRateLimit, clientIpKey } from "@/lib/rateLimit";
 
 const MAX_SYNC_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
@@ -69,18 +72,18 @@ function clampUnit(v: unknown, fallback: number): number {
 }
 
 export async function POST(req: NextRequest) {
-  const rl = checkRateLimit(`reports-sync:${clientIpKey(req)}`, 40, 10 * 60 * 1000);
+  const rl = checkRateLimit(req, `reports-sync:${clientIpKey(req)}`, 40, 10 * 60 * 1000);
   if (!rl.allowed) return rl.response;
 
   const user = authenticateRequest(req);
   if (!user) {
-    return NextResponse.json({ error: "Yetkisiz istek." }, { status: 401 });
+    return fail(req, "Yetkisiz istek.", 401);
   }
 
   try {
     const rawText = await req.text();
     if (Buffer.byteLength(rawText, "utf8") > MAX_SYNC_BODY_BYTES) {
-      return NextResponse.json({ error: "Tutanak verisi çok büyük (en fazla 2 MB)." }, { status: 413 });
+      return fail(req, "Tutanak verisi çok büyük (en fazla 2 MB).", 413);
     }
     const body = JSON.parse(rawText) as SyncPayload;
     const manifestSha = (body?.report?.manifest_sha256 ?? "").trim().toLowerCase();
@@ -91,29 +94,29 @@ export async function POST(req: NextRequest) {
       !["move_in", "move_out"].includes(body?.report?.kind) ||
       !/^[0-9a-f]{64}$/.test(manifestSha)
     ) {
-      return NextResponse.json({ error: "Eksik veya geçersiz tutanak verisi." }, { status: 400 });
+      return fail(req, "Eksik veya geçersiz tutanak verisi.", 400);
     }
     if (body.report.based_on && !isValidId(body.report.based_on)) {
-      return NextResponse.json({ error: "Geçersiz referans tutanak kimliği." }, { status: 400 });
+      return fail(req, "Eksik veya geçersiz tutanak verisi.", 400);
     }
 
     const rooms = Array.isArray(body.rooms) ? body.rooms : [];
     const parties = Array.isArray(body.parties) ? body.parties : [];
     const meters = Array.isArray(body.meters) ? body.meters : [];
     if (rooms.length > MAX_ROOMS || parties.length > 20 || meters.length > 20) {
-      return NextResponse.json({ error: "Oda, taraf veya sayaç sayısı sınırını aşıyor." }, { status: 400 });
+      return fail(req, "Oda, taraf veya sayaç sayısı sınırını aşıyor.", 400);
     }
 
     let totalMedia = 0;
     const reportMediaIds = new Set<string>();
     for (const p of parties) {
       if (!isValidId(p.id) || !VALID_ROLES.has(p.role)) {
-        return NextResponse.json({ error: "Geçersiz taraf kaydı." }, { status: 400 });
+        return fail(req, "Eksik veya geçersiz tutanak verisi.", 400);
       }
     }
     for (const rm of rooms) {
       if (!isValidId(rm.id)) {
-        return NextResponse.json({ error: "Geçersiz oda kimliği." }, { status: 400 });
+        return fail(req, "Eksik veya geçersiz tutanak verisi.", 400);
       }
       for (const m of rm.media ?? []) {
         totalMedia += 1;
@@ -123,22 +126,22 @@ export async function POST(req: NextRequest) {
           !isValidMediaFilename(m.local_filename) ||
           !/^[0-9a-f]{64}$/i.test(m.sha256 ?? "")
         ) {
-          return NextResponse.json({ error: "Geçersiz medya kaydı." }, { status: 400 });
+          return fail(req, "Eksik veya geçersiz tutanak verisi.", 400);
         }
         reportMediaIds.add(m.id);
       }
       for (const d of rm.damages ?? []) {
         if (!isValidId(d.id) || !VALID_SEVERITIES.has(d.severity)) {
-          return NextResponse.json({ error: "Geçersiz hasar kaydı." }, { status: 400 });
+          return fail(req, "Eksik veya geçersiz tutanak verisi.", 400);
         }
         if (d.media_id && !isValidId(d.media_id)) {
-          return NextResponse.json({ error: "Geçersiz hasar medya kimliği." }, { status: 400 });
+          return fail(req, "Eksik veya geçersiz tutanak verisi.", 400);
         }
       }
     }
     for (const mt of meters) {
       if (!isValidId(mt.id) || !VALID_METERS.has(mt.kind)) {
-        return NextResponse.json({ error: "Geçersiz sayaç kaydı." }, { status: 400 });
+        return fail(req, "Eksik veya geçersiz tutanak verisi.", 400);
       }
     }
 
@@ -150,7 +153,7 @@ export async function POST(req: NextRequest) {
       .prepare("SELECT owner_id FROM properties WHERE id = ?")
       .get(body.property.id) as { owner_id: string } | undefined;
     if (existingProp && existingProp.owner_id !== user.userId) {
-      return NextResponse.json({ error: "Bu mülk başka bir hesaba ait." }, { status: 403 });
+      return fail(req, "Bu mülk başka bir hesaba ait.", 403);
     }
 
     // Verify report ownership, property binding, and immutability
@@ -167,13 +170,10 @@ export async function POST(req: NextRequest) {
 
     if (existingRep) {
       if (existingRep.owner_id !== user.userId || existingRep.property_id !== body.property.id) {
-        return NextResponse.json({ error: "Bu tutanak başka bir hesaba veya mülke ait." }, { status: 403 });
+        return fail(req, "Bu tutanak başka bir hesaba ait.", 403);
       }
       if (existingRep.status === "locked" || existingRep.locked_at) {
-        return NextResponse.json(
-          { error: "Kilitli tutanak değiştirilemez; yeni sürüm oluşturun." },
-          { status: 409 }
-        );
+        return fail(req, "Kilitli tutanak değiştirilemez; yeni sürüm oluşturun.", 409);
       }
     }
 
@@ -188,11 +188,27 @@ export async function POST(req: NextRequest) {
       )
       .get(manifestSha, user.userId) as { id: string; owner_id: string } | undefined;
     if (shadowed) {
-      return NextResponse.json(
-        { error: "Bu bütünlük özeti başka bir kilitli kayda ait." },
-        { status: 409 }
-      );
+      return fail(req, "Bu bütünlük özeti başka bir kilitli kayda ait.", 409);
     }
+
+    // Every photo must already be here, with the fingerprint the report claims for it.
+    const receivedAt = new Map<string, string>();
+    const missing: string[] = [];
+    for (const m of rooms.flatMap((rm) => rm.media ?? [])) {
+      const upload = findUpload(db, user.userId, path.join(user.userId, body.report.id, m.local_filename), m.sha256.toLowerCase());
+      if (upload) receivedAt.set(m.id, upload.receivedAt);
+      else missing.push(m.id);
+    }
+    if (missing.length > 0) {
+      return fail(req, "Bazı fotoğraflar sunucuda yok. Yeniden gönder.", 409, { missing_media: missing });
+    }
+
+    // Links already sent stay valid only while this fingerprint stays the same.
+    const contentSha = sha256Hex(
+      JSON.stringify([body.property, { ...body.report, status: null }, parties, rooms, meters], (key, value) =>
+        key === "received_at_server" ? undefined : value
+      )
+    );
 
     db.exec("BEGIN IMMEDIATE");
     try {
@@ -216,8 +232,8 @@ export async function POST(req: NextRequest) {
 
       // Server controls status transitions: never accept client-forged 'approved'/'locked'.
       db.prepare(
-        `INSERT INTO reports (id, property_id, kind, based_on, version, status, manifest_sha256, key_count, fixtures_json, tr_details_json, created_at)
-         VALUES (?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?)
+        `INSERT INTO reports (id, property_id, kind, based_on, version, status, manifest_sha256, key_count, fixtures_json, tr_details_json, created_at, content_sha256)
+         VALUES (?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            kind = excluded.kind,
            based_on = excluded.based_on,
@@ -225,7 +241,8 @@ export async function POST(req: NextRequest) {
            manifest_sha256 = excluded.manifest_sha256,
            key_count = excluded.key_count,
            fixtures_json = excluded.fixtures_json,
-           tr_details_json = excluded.tr_details_json`
+           tr_details_json = excluded.tr_details_json,
+           content_sha256 = excluded.content_sha256`
       ).run(
         body.report.id,
         body.property.id,
@@ -236,7 +253,8 @@ export async function POST(req: NextRequest) {
         Math.max(0, Math.min(100, Math.floor(Number(body.report.key_count) || 0))),
         JSON.stringify((body.report.fixtures ?? []).slice(0, 100).map((f) => clampStr(f, 120))),
         JSON.stringify(body.report.tr_details ?? {}),
-        nowIso
+        nowIso,
+        contentSha
       );
 
       // Reconcile child rows for this unlocked report so locally deleted items are removed
@@ -327,7 +345,7 @@ export async function POST(req: NextRequest) {
             storagePath,
             m.sha256.toLowerCase(),
             clampStr(m.captured_at_device, 40),
-            clampStr(m.received_at_server ?? nowIso, 40),
+            receivedAt.get(m.id) ?? nowIso,
             Math.max(1, Math.min(20000, Math.floor(Number(m.width) || 1200))),
             Math.max(1, Math.min(20000, Math.floor(Number(m.height) || 900)))
           );
@@ -375,16 +393,13 @@ export async function POST(req: NextRequest) {
         // already rolled back
       }
       if (innerErr instanceof Error && innerErr.message === "CHILD_ID_CONFLICT") {
-        return NextResponse.json(
-          { error: "Kayıt kimlik çakışması tespit edildi; yeni sürüm oluşturun." },
-          { status: 409 }
-        );
+        return fail(req, "Kayıt kimlik çakışması tespit edildi; yeni sürüm oluşturun.", 409);
       }
       throw innerErr;
     }
 
     return NextResponse.json({ synced: true, report_id: body.report.id, synced_at: nowIso });
   } catch {
-    return NextResponse.json({ error: "Senkronizasyon başarısız oldu." }, { status: 500 });
+    return fail(req, "Senkronizasyon başarısız oldu.", 500);
   }
 }

@@ -1,23 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateRequest, isValidId } from "@/lib/crypto";
 import { getDb } from "@/lib/db";
+import { fail } from "@/lib/errors";
 import { checkRateLimit, clientIpKey } from "@/lib/rateLimit";
 
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const rl = checkRateLimit(`reports-status:${clientIpKey(req)}`, 60, 10 * 60 * 1000);
+  const rl = checkRateLimit(req, `reports-status:${clientIpKey(req)}`, 60, 10 * 60 * 1000);
   if (!rl.allowed) return rl.response;
 
   const user = authenticateRequest(req);
   if (!user) {
-    return NextResponse.json({ error: "Yetkisiz istek." }, { status: 401 });
+    return fail(req, "Yetkisiz istek.", 401);
   }
 
   const { id } = await params;
   if (!isValidId(id)) {
-    return NextResponse.json({ error: "Geçersiz tutanak kimliği." }, { status: 400 });
+    return fail(req, "Geçersiz tutanak kimliği.", 400);
   }
 
   const db = getDb();
@@ -39,7 +40,7 @@ export async function GET(
     | undefined;
 
   if (!report) {
-    return NextResponse.json({ error: "Tutanak sunucuda bulunamadı." }, { status: 404 });
+    return fail(req, "Tutanak bulunamadı.", 404);
   }
 
   const approvals = db

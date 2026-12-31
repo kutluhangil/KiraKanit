@@ -256,9 +256,8 @@ fun ShareLinkScreen(state: AppState, report: InspectionReport) {
     val context = LocalContext.current
     val container = state.container
     val scope = rememberCoroutineScope()
-    var recipient by rememberSaveable {
-        mutableStateOf(report.parties.firstOrNull { it.role == PartyRole.LANDLORD }?.contactHint?.takeIf(::isEmail).orEmpty())
-    }
+    var party by remember { mutableStateOf(report.parties.firstOrNull { it.role != PartyRole.TENANT } ?: report.parties.firstOrNull()) }
+    var recipient by rememberSaveable { mutableStateOf(party?.contactHint?.takeIf(::isEmail).orEmpty()) }
     var shareUrl by rememberSaveable { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<UiText?>(null) }
     var isWorking by remember { mutableStateOf(false) }
@@ -294,6 +293,15 @@ fun ShareLinkScreen(state: AppState, report: InspectionReport) {
             }
             else -> {
                 FormSection(stringResource(R.string.share_recipient_title), stringResource(R.string.share_link_footer)) {
+                    party?.takeIf { report.parties.size > 1 }?.let { selected ->
+                        FormPicker(
+                            stringResource(R.string.field_recipient_party), selected, report.parties,
+                            { it.name.ifBlank { stringResource(it.role.label) } }
+                        ) {
+                            party = it
+                            recipient = it.contactHint.takeIf(::isEmail).orEmpty()
+                        }
+                    }
                     FormField(
                         stringResource(R.string.field_recipient_email), recipient, { recipient = it },
                         keyboard = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false)
@@ -307,7 +315,7 @@ fun ShareLinkScreen(state: AppState, report: InspectionReport) {
                                 } else {
                                     work {
                                         container.server
-                                            .syncAndCreateShareLink(report, container.repository, container.uploads, container.mediaDir, recipient)
+                                            .syncAndCreateShareLink(report, container.repository, container.uploads, container.mediaDir, recipient, party?.id)
                                             .onSuccess {
                                                 shareUrl = it
                                                 message = UiText(R.string.share_link_ready)

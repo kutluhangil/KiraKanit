@@ -1,15 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateRequest } from "@/lib/crypto";
 import { getDb } from "@/lib/db";
+import { fail } from "@/lib/errors";
 import { checkRateLimit, clientIpKey } from "@/lib/rateLimit";
 
 export async function POST(req: NextRequest) {
-  const rl = checkRateLimit(`auth-logout:${clientIpKey(req)}`, 30, 10 * 60 * 1000);
+  const rl = checkRateLimit(req, `auth-logout:${clientIpKey(req)}`, 30, 10 * 60 * 1000);
   if (!rl.allowed) return rl.response;
 
   const user = authenticateRequest(req);
   if (!user) {
-    return NextResponse.json({ error: "Yetkisiz istek." }, { status: 401 });
+    return fail(req, "Yetkisiz istek.", 401);
   }
 
   let revokeAll = false;

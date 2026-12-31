@@ -676,6 +676,16 @@ public final class KiraKanitStore {
         }
     }
 
+    public func markMediaNotUploaded(reportId: String, mediaIds: Set<String>) {
+        guard let rIdx = reports.firstIndex(where: { $0.id == reportId }) else { return }
+        for room in reports[rIdx].rooms.indices {
+            for item in reports[rIdx].rooms[room].media.indices where mediaIds.contains(reports[rIdx].rooms[room].media[item].id) {
+                reports[rIdx].rooms[room].media[item].uploaded = false
+            }
+        }
+        save()
+    }
+
     public func deleteAllLocalData() {
         reports = []
         selectedReportId = nil

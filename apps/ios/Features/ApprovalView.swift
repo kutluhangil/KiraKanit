@@ -252,6 +252,7 @@ struct ShareLinkSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var recipient = ""
+    @State private var recipientPartyId: String?
     @State private var shareURL: URL?
     @State private var message: String?
     @State private var isOutdated = false
@@ -310,6 +311,13 @@ struct ShareLinkSheet: View {
     private func linkSection(_ report: InspectionReport) -> some View {
         if services.auth.isSignedIn {
             MaketSection(title: L.shareRecipientTitle, footer: L.shareLinkFooter) {
+                if report.parties.count > 1 {
+                    Picker(L.fieldRecipientParty, selection: $recipientPartyId) {
+                        ForEach(report.parties) { party in
+                            Text(party.name.isBlank ? party.role.label : party.name).tag(Optional(party.id))
+                        }
+                    }
+                }
                 TextField(L.fieldRecipientEmail, text: $recipient)
                     .keyboardType(.emailAddress)
                     .textInputAutocapitalization(.never)
@@ -338,8 +346,12 @@ struct ShareLinkSheet: View {
                 }
             }
             .onAppear {
-                let hint = report.parties.first { $0.role == .landlord }?.contactHint ?? ""
-                if recipient.isEmpty, EmailValidation.isValid(hint) { recipient = hint }
+                guard recipientPartyId == nil else { return }
+                recipientPartyId = (report.parties.first { $0.role != .tenant } ?? report.parties.first)?.id
+            }
+            .onChange(of: recipientPartyId, initial: true) { _, id in
+                let hint = report.parties.first { $0.id == id }?.contactHint ?? ""
+                recipient = EmailValidation.isValid(hint) ? hint : ""
             }
         } else {
             MaketSection(title: L.shareSignInTitle, footer: L.shareSignInFooter) {
@@ -360,7 +372,8 @@ struct ShareLinkSheet: View {
                 uploadQueue: services.uploads,
                 authManager: services.auth,
                 session: session,
-                recipientEmail: recipient
+                recipientEmail: recipient,
+                recipientPartyId: recipientPartyId
             )
             shareURL = URL(string: response.share_url)
             message = L.shareLinkReady

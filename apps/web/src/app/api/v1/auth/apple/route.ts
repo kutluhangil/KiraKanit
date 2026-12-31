@@ -6,10 +6,11 @@ import {
   verifyAppleIdentityToken,
 } from "@/lib/crypto";
 import { cleanupExpiredAuthRecords, getDb } from "@/lib/db";
+import { fail } from "@/lib/errors";
 import { checkRateLimit, clientIpKey } from "@/lib/rateLimit";
 
 export async function POST(req: NextRequest) {
-  const rl = checkRateLimit(`auth-apple:${clientIpKey(req)}`, 15, 10 * 60 * 1000);
+  const rl = checkRateLimit(req, `auth-apple:${clientIpKey(req)}`, 15, 10 * 60 * 1000);
   if (!rl.allowed) return rl.response;
 
   try {
@@ -19,7 +20,7 @@ export async function POST(req: NextRequest) {
       authorization_code?: string;
     };
     if (!id_token || typeof id_token !== "string" || id_token.length > 8192) {
-      return NextResponse.json({ error: "Apple kimlik jetonu eksik." }, { status: 400 });
+      return fail(req, "Apple kimlik jetonu eksik.", 400);
     }
 
     const claims = await verifyAppleIdentityToken(id_token, typeof nonce === "string" ? nonce : undefined);
@@ -83,6 +84,6 @@ export async function POST(req: NextRequest) {
       throw innerErr;
     }
   } catch {
-    return NextResponse.json({ error: "Apple ile giriş doğrulanamadı." }, { status: 401 });
+    return fail(req, "Apple ile giriş doğrulanamadı.", 401);
   }
 }

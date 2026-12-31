@@ -2653,6 +2653,23 @@
         }
       }
     },
+    "field_recipient_party": {
+      "extractionState": "manual",
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onaylayacak kişi"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Who approves"
+          }
+        }
+      }
+    },
     "field_recipient_email": {
       "extractionState": "manual",
       "localizations": {
@@ -5522,6 +5539,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "The server could not complete the request (%1$@). Try again shortly."
+          }
+        }
+      }
+    },
+    "server_message": {
+      "extractionState": "manual",
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@"
           }
         }
       }

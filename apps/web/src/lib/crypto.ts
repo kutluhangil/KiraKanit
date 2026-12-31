@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { cleanupExpiredAuthRecords, getDb } from "./db";
+import type { Lang } from "./lang";
 
 const STRICT_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 const STRICT_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -338,47 +339,40 @@ export async function revokeAppleRefreshToken(refreshToken: string): Promise<boo
   }
 }
 
+/** Emails a one-time code. Only the address and the code reach the mail service. */
 export async function sendOtpEmail(
   to: string,
-  subject: string,
-  text: string
-): Promise<{ ok: boolean; status: number; error?: string }> {
+  otp: string,
+  purpose: "sign-in" | "approval",
+  lang: Lang
+): Promise<{ ok: boolean; status: number }> {
   const resendKey = process.env.RESEND_API_KEY?.trim();
-  if (!resendKey) {
-    return {
-      ok: false,
-      status: 503,
-      error: "E-posta gönderim servisi sunucuda yapılandırılmadı.",
-    };
-  }
+  if (!resendKey) return { ok: false, status: 503 };
+  const [subject, text] = {
+    tr: {
+      "sign-in": ["KiraKanıt giriş kodun", `KiraKanıt giriş kodun: ${otp}\n\nKod 10 dakika geçerli. Sen istemediysen bu e-postayı yok say.`],
+      approval: [
+        "KiraKanıt onay kodun",
+        `Kira teslim tutanağı için onay kodun: ${otp}\n\nKod 10 dakika geçerli. Tutanağı incelemediysen kodu kimseyle paylaşma.`,
+      ],
+    },
+    en: {
+      "sign-in": ["Your KiraKanıt sign-in code", `Your KiraKanıt sign-in code: ${otp}\n\nIt works for 10 minutes. If you did not ask for it, ignore this email.`],
+      approval: [
+        "Your KiraKanıt approval code",
+        `Your approval code for the rental handover report: ${otp}\n\nIt works for 10 minutes. If you have not reviewed the report, do not share the code.`,
+      ],
+    },
+  }[lang][purpose];
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${resendKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from: process.env.MAIL_FROM ?? "KiraKanıt <onay@kutluhangil.dev>",
-        to: [to],
-        subject,
-        text,
-      }),
+      headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from: process.env.MAIL_FROM ?? "KiraKanıt <onay@kutluhangil.dev>", to: [to], subject, text }),
       signal: AbortSignal.timeout(10000),
     });
-    if (!res.ok) {
-      return {
-        ok: false,
-        status: 502,
-        error: "Doğrulama e-postası gönderilemedi. Lütfen tekrar deneyin.",
-      };
-    }
-    return { ok: true, status: 200 };
+    return res.ok ? { ok: true, status: 200 } : { ok: false, status: 502 };
   } catch {
-    return {
-      ok: false,
-      status: 502,
-      error: "E-posta servisine bağlanırken ağ hatası oluştu.",
-    };
+    return { ok: false, status: 502 };
   }
 }

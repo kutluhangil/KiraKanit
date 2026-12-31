@@ -3,15 +3,16 @@ import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateRequest, revokeAppleRefreshToken } from "@/lib/crypto";
 import { getDb, getMediaRoot } from "@/lib/db";
+import { fail } from "@/lib/errors";
 import { checkRateLimit, clientIpKey } from "@/lib/rateLimit";
 
 export async function POST(req: NextRequest) {
-  const rl = checkRateLimit(`auth-delete:${clientIpKey(req)}`, 5, 10 * 60 * 1000);
+  const rl = checkRateLimit(req, `auth-delete:${clientIpKey(req)}`, 5, 10 * 60 * 1000);
   if (!rl.allowed) return rl.response;
 
   const user = authenticateRequest(req);
   if (!user) {
-    return NextResponse.json({ error: "Yetkisiz istek." }, { status: 401 });
+    return fail(req, "Yetkisiz istek.", 401);
   }
 
   try {
@@ -52,6 +53,6 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ deleted: true, deleted_at: new Date().toISOString() });
   } catch {
-    return NextResponse.json({ error: "Hesap silme sırasında hata oluştu." }, { status: 500 });
+    return fail(req, "Hesap silme sırasında hata oluştu.", 500);
   }
 }

@@ -171,6 +171,19 @@ class ReportRepository(
         return updated
     }
 
+    fun markMediaNotUploaded(reportId: String, mediaIds: Set<String>): InspectionReport? {
+        val rIdx = _reports.indexOfFirst { it.id == reportId }
+        if (rIdx < 0) return null
+        val updated = _reports[rIdx].copy(
+            rooms = _reports[rIdx].rooms.map { room ->
+                room.copy(media = room.media.map { if (it.id in mediaIds) it.copy(uploaded = false) else it })
+            }
+        )
+        _reports[rIdx] = updated
+        persist()
+        return updated
+    }
+
     fun markReportSent(reportId: String, manifestSha256: String, sentContent: String): InspectionReport? {
         val rIdx = _reports.indexOfFirst { it.id == reportId }
         if (rIdx < 0 || _reports[rIdx].status == ReportStatus.LOCKED) return null

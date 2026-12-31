@@ -195,7 +195,7 @@ public final class UploadQueueManager {
                 return true
             case .httpFailure(let code, _):
                 return [400, 401, 403, 404, 409, 413, 415, 422].contains(code)
-            case .incompleteUploads:
+            case .incompleteUploads, .missingMedia:
                 return false
             }
         }
