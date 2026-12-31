@@ -106,18 +106,18 @@ public enum ServerClientError: Error, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .notSignedIn:
-            return "Web onay paylaşımı için Ayarlar'dan e-posta kodu veya Apple ile giriş yapın."
+            return L.errorNotSignedIn
         case .missingLocalFile:
-            return "Yerel medya dosyası bulunamadı."
+            return L.errorMissingFile
         case .demoReportNotSyncable:
-            return "Örnek tutanak yalnızca önizleme içindir; gerçek paylaşım için kendi mülkünüzü ekleyin."
+            return L.errorDemoShare
         case .incompleteUploads(let count):
-            return "\(count) medya dosyası sunucuya yüklenemedi. İnternet bağlantınızı kontrol edip tekrar deneyin."
+            return L.errorIncompleteUploads(count)
         case .httpFailure(let code, let msg):
             if code == 401 {
-                return "Oturum süreniz doldu; lütfen Ayarlar'dan tekrar giriş yapın."
+                return L.errorSessionExpired
             }
-            return msg.isEmpty ? "Sunucu hatası (\(code))." : msg
+            return msg.isEmpty ? L.errorServer(code) : msg
         }
     }
 }
@@ -186,14 +186,14 @@ public final class CloudAuthManager {
     public func handleUnauthorized() {
         session = nil
         KeychainSessionStore.clear()
-        statusMessage = "Oturum süreniz doldu; lütfen tekrar giriş yapın."
+        statusMessage = L.errorSessionExpired
     }
 
     @discardableResult
     public func sendEmailOtp(email: String) async -> Bool {
         let cleaned = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard EmailValidation.isValid(cleaned) else {
-            statusMessage = "Geçerli bir e-posta adresi girin."
+            statusMessage = L.errorEmailInvalid
             return false
         }
         isBusy = true
@@ -210,7 +210,7 @@ public final class CloudAuthManager {
                 let msg = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error ?? ""
                 throw ServerClientError.httpFailure(statusCode: code, message: msg)
             }
-            statusMessage = "Tek kullanımlık giriş kodu e-postanıza gönderildi (10 dk geçerli)."
+            statusMessage = L.authCodeSent
             return true
         } catch {
             statusMessage = error.localizedDescription
@@ -223,7 +223,7 @@ public final class CloudAuthManager {
         let cleaned = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let trimmedCode = code.trimmingCharacters(in: .whitespacesAndNewlines)
         guard EmailValidation.isValid(cleaned), trimmedCode.count == 6 else {
-            statusMessage = "E-posta ve 6 haneli doğrulama kodu gerekli."
+            statusMessage = L.errorCodeRequired
             return false
         }
         isBusy = true
@@ -251,7 +251,7 @@ public final class CloudAuthManager {
             )
             session = newSession
             KeychainSessionStore.save(newSession)
-            statusMessage = "Giriş yapıldı: \(newSession.email)"
+            statusMessage = L.authSignedIn(newSession.email)
             return true
         } catch {
             statusMessage = error.localizedDescription
@@ -286,7 +286,7 @@ public final class CloudAuthManager {
             )
             session = newSession
             KeychainSessionStore.save(newSession)
-            statusMessage = "Apple ile giriş yapıldı."
+            statusMessage = L.authSignedInApple
             return true
         } catch {
             statusMessage = error.localizedDescription
@@ -298,7 +298,7 @@ public final class CloudAuthManager {
         let token = session?.accessToken
         session = nil
         KeychainSessionStore.clear()
-        statusMessage = "Oturum kapatıldı."
+        statusMessage = L.authSignedOut
 
         // Best-effort server-side session revocation
         if let token {
@@ -336,10 +336,10 @@ public final class CloudAuthManager {
             }
             session = nil
             KeychainSessionStore.clear()
-            statusMessage = "Sunucu hesabı ve tüm kayıtlar kalıcı olarak silindi."
+            statusMessage = L.authAccountDeleted
             return true
         } catch {
-            statusMessage = "Sunucu hesabı silinemedi: \(error.localizedDescription)"
+            statusMessage = L.errorAccountDelete(error.localizedDescription)
             return false
         }
     }
@@ -392,7 +392,7 @@ public struct ServerMediaTransport: MediaUploadTransport {
         // Stream directly from disk to avoid loading 50 MB video files into RAM
         let (respData, response) = try await URLSession.shared.upload(for: request, fromFile: localURL)
         guard let http = response as? HTTPURLResponse else {
-            throw ServerClientError.httpFailure(statusCode: 0, message: "Geçersiz HTTP yanıtı")
+            throw ServerClientError.httpFailure(statusCode: 0, message: "")
         }
         guard (200...299).contains(http.statusCode) else {
             let msg = (try? JSONDecoder().decode(ErrorBody.self, from: respData))?.error ?? ""
@@ -421,6 +421,7 @@ public struct RemoteReportStatusResponse: Decodable, Sendable {
         public let decision: String
         public let note: String?
         public let verified_email: String
+        public let party_name: String?
         public let ip_prefix: String
         public let manifest_sha256: String
         public let decided_at: String
@@ -593,7 +594,7 @@ public enum CloudSyncService {
             throw ServerClientError.httpFailure(statusCode: 401, message: "")
         }
         let decoded = try JSONDecoder().decode(ShareLinkResponse.self, from: shareRespData)
-        store.markReportSent(reportId: latest.id, manifestSha256: decoded.manifest_sha256)
+        store.markReportSent(reportId: latest.id, manifestSha256: decoded.manifest_sha256, sentContent: latest.contentFingerprint())
         return decoded
     }
 
@@ -603,7 +604,7 @@ public enum CloudSyncService {
         store: KiraKanitStore,
         authManager: CloudAuthManager,
         session: CloudSession
-    ) async throws -> RemoteReportStatusResponse {
+    ) async throws -> Bool {
         let config = KiraKanitServerConfig.current()
         let url = config.baseURL.appendingPathComponent("api/v1/reports/\(reportId)/status")
         var req = URLRequest(url: url)
@@ -630,7 +631,7 @@ public enum CloudSyncService {
         let mappedApprovals = decoded.approvals.map { item in
             ApprovalRecord(
                 id: item.id,
-                partyName: item.verified_email,
+                partyName: item.party_name.flatMap { $0.isEmpty ? nil : $0 } ?? item.verified_email,
                 decision: item.decision,
                 note: item.note,
                 verifiedEmail: item.verified_email,
@@ -639,23 +640,17 @@ public enum CloudSyncService {
                 decidedAt: iso.date(from: item.decided_at) ?? isoSimple.date(from: item.decided_at) ?? Date()
             )
         }
-        store.applyRemoteStatus(
+        return store.applyRemoteStatus(
             reportId: reportId,
             status: mappedStatus,
             lockedAt: lockedDate,
             approvals: mappedApprovals
         )
-        return decoded
     }
 
     public static func buildWhatsAppShareText(report: InspectionReport, shareURL: String) -> String {
         let shortHash = String((report.manifestSha256 ?? report.computeCurrentManifest()).prefix(12))
-        return """
-        KiraKanıt · \(report.kind.labelTR) (v\(report.version))
-        Mülk: \(report.propertyLabel) (\(report.city))
-        Parmak izi: #\(shortHash)
-        Uygulama indirmeden inceleyip onaylamak için: \(shareURL)
-        """
+        return L.shareMessage(report.kind.label, report.propertyLabel, shortHash, shareURL)
     }
 
     @discardableResult

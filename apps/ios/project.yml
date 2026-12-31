@@ -30,6 +30,7 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDevelopmentRegion: tr
+        CFBundleLocalizations: [tr, en]
         CFBundleDisplayName: KiraKanıt
         CFBundleShortVersionString: "1.0.0"
         CFBundleVersion: "1"
@@ -48,12 +49,10 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         UIAppFonts:
-          - source_serif_4_600.ttf
-          - source_serif_4_700.ttf
-          - inter_400.ttf
-          - inter_500.ttf
-          - inter_600.ttf
-          - inter_700.ttf
+          - red_hat_display_500.ttf
+          - red_hat_display_600.ttf
+          - red_hat_display_700.ttf
+          - red_hat_display_800.ttf
         NSCameraUsageDescription: "Oda fotoğrafı, video ve sayaç çekimi için kamera erişimi gerekir."
         NSMicrophoneUsageDescription: "Oda içi video kayıtlarında ses kaydı için mikrofon erişimi gerekir."
         NSPhotoLibraryUsageDescription: "Mevcut daire fotoğraflarını tutanağa eklemek için fotoğraf arşivi erişimi gerekir."

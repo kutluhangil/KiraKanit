@@ -30,10 +30,6 @@ node_modules/
 npm-debug.log*
 .tsx-cache/
 
-# Supabase local
-supabase/.temp/
-supabase/.branches/
-
 # Secrets
 .env
 .env.*
@@ -47,3 +43,4 @@ apps/android/local.properties
 *.p8
 *.p12
 *.mobileprovision
+key.properties

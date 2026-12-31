@@ -4,8 +4,6 @@ import StoreKit
 
 public enum KiraKanitProductId {
     public static let reportPack = "dev.kutluhangil.kirakanit.report_pack"
-    /// Reserved for v1.1; not sold in v1.0 paywall.
-    public static let agentMonthly = "dev.kutluhangil.kirakanit.agent_monthly"
     public static let v1Active: [String] = [reportPack]
 }
 
@@ -13,7 +11,6 @@ public enum KiraKanitProductId {
 @Observable
 public final class PurchaseManager {
     public var unlockedReportPack: Bool = false
-    public var activeAgentSubscription: Bool = false
     public var products: [Product] = []
     public var isLoadingProducts: Bool = false
     public var isPurchasing: Bool = false
@@ -40,11 +37,11 @@ public final class PurchaseManager {
     /// Free trial allows drafting a report and capturing up to 2 rooms (A10).
     /// PDF export, counterparty approval, and move-out comparison require a report pack.
     public func canExportOrShare(isDemoReport: Bool) -> Bool {
-        isDemoReport || unlockedReportPack || activeAgentSubscription
+        isDemoReport || unlockedReportPack
     }
 
     public func isFreeRoomCaptureAllowed(currentCompletedRooms: Int) -> Bool {
-        unlockedReportPack || activeAgentSubscription || currentCompletedRooms < 2
+        unlockedReportPack || currentCompletedRooms < 2
     }
 
     public func loadProducts() async {
@@ -55,12 +52,12 @@ public final class PurchaseManager {
             let loaded = try await Product.products(for: KiraKanitProductId.v1Active)
             products = loaded.sorted(by: { $0.price < $1.price })
             if products.isEmpty {
-                lastStatusMessage = "Ürün bilgisi şu an App Store'dan alınamadı. İnternet bağlantınızı kontrol edip tekrar deneyin."
+                lastStatusMessage = L.purchaseUnavailable
             } else {
                 lastStatusMessage = nil
             }
         } catch {
-            lastStatusMessage = "Ürün bilgileri yüklenemedi. Lütfen tekrar deneyin."
+            lastStatusMessage = L.purchaseUnavailable
         }
     }
 
@@ -76,25 +73,24 @@ public final class PurchaseManager {
                 case .verified(let transaction):
                     await transaction.finish()
                     await refreshEntitlements()
-                    lastStatusMessage = "Satın alma tamamlandı; tüm özellikler açıldı."
+                    lastStatusMessage = L.purchaseDone
                 case .unverified:
-                    lastStatusMessage = "Satın alma doğrulaması başarısız oldu. Lütfen tekrar deneyin."
+                    lastStatusMessage = L.purchaseFailed
                 }
             case .userCancelled:
-                lastStatusMessage = "Satın alma işlemi iptal edildi."
+                lastStatusMessage = nil
             case .pending:
-                lastStatusMessage = "Satın alma onay bekliyor (Aile Onayı / ödeme işlemi)."
+                lastStatusMessage = L.purchasePending
             @unknown default:
-                lastStatusMessage = "Satın alma durumu belirlenemedi."
+                lastStatusMessage = L.purchaseFailed
             }
         } catch {
-            lastStatusMessage = "Satın alma tamamlanamadı. Lütfen tekrar deneyin."
+            lastStatusMessage = L.purchaseFailed
         }
     }
 
     public func refreshEntitlements() async {
         var hasReportPack = false
-        var hasAgentSub = false
         let now = Date()
 
         for await result in Transaction.currentEntitlements {
@@ -103,13 +99,10 @@ public final class PurchaseManager {
             if let exp = tx.expirationDate, exp < now { continue }
             if tx.productID == KiraKanitProductId.reportPack {
                 hasReportPack = true
-            } else if tx.productID == KiraKanitProductId.agentMonthly {
-                hasAgentSub = true
             }
         }
 
         unlockedReportPack = hasReportPack
-        activeAgentSubscription = hasAgentSub
     }
 
     public func restorePurchases() async {
@@ -118,21 +111,19 @@ public final class PurchaseManager {
         do {
             try await AppStore.sync()
             await refreshEntitlements()
-            if unlockedReportPack || activeAgentSubscription {
-                lastStatusMessage = "Satın alımlarınız geri yüklendi."
+            if unlockedReportPack {
+                lastStatusMessage = L.purchaseRestored
             } else {
-                lastStatusMessage = "Bu Apple Kimliği ile aktif satın alım bulunamadı."
+                lastStatusMessage = L.purchaseNoneFound
             }
         } catch {
-            lastStatusMessage = "Satın alımlar geri yüklenemedi. İnternet bağlantınızı kontrol edin."
+            lastStatusMessage = L.purchaseRestoreFailed
         }
     }
 
     public func applyEntitlement(productId: String) {
         if productId == KiraKanitProductId.reportPack {
             unlockedReportPack = true
-        } else if productId == KiraKanitProductId.agentMonthly {
-            activeAgentSubscription = true
         }
     }
 

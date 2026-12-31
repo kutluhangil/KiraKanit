@@ -26,13 +26,7 @@ function hexToKotlinColor(hex) {
 
 const colorKeys = Object.keys(tokens.color.light);
 const swiftColorProps = colorKeys
-  .map((k) => {
-    const light = hexToSwiftUIColor(tokens.color.light[k]);
-    const dark = hexToSwiftUIColor(tokens.color.dark[k]);
-    return `        public static func ${k}(for scheme: ColorScheme) -> Color {
-            scheme == .dark ? ${dark} : ${light}
-        }`;
-  })
+  .map((k) => `    public static let ${k} = dynamic(light: 0x${tokens.color.light[k].slice(1)}, dark: 0x${tokens.color.dark[k].slice(1)})`)
   .join('\n');
 
 const swiftSpacing = Object.entries(tokens.spacing)
@@ -43,15 +37,40 @@ const swiftRadius = Object.entries(tokens.radius)
   .map(([k, v]) => `        public static let ${k}: CGFloat = ${v}`)
   .join('\n');
 
+const { family, ...typeSizes } = tokens.typography;
+const swiftType = Object.entries(typeSizes)
+  .map(([k, v], i) => `${i ? '        ' : ''}public static let ${k}: CGFloat = ${v}`)
+  .join('\n');
+const swiftModel = Object.entries(tokens.model)
+  .map(([k, v]) => `        public static let ${k} = ${hexToSwiftUIColor(v)}`)
+  .join('\n');
+
 const swiftContent = `// GENERATED FILE — DO NOT EDIT.
 // Source: shared/tokens/tokens.json
 // Regenerate: node tools/gen-tokens.mjs
 
 import SwiftUI
 
-public enum KiraKanitTokens {
-    public enum Colors {
+/// Colors that follow the light and dark appearance.
+public enum KK {
 ${swiftColorProps}
+
+    private static func dynamic(light: UInt32, dark: UInt32) -> Color {
+        func ui(_ hex: UInt32) -> UIColor {
+            UIColor(
+                red: CGFloat((hex >> 16) & 0xFF) / 255,
+                green: CGFloat((hex >> 8) & 0xFF) / 255,
+                blue: CGFloat(hex & 0xFF) / 255,
+                alpha: 1
+            )
+        }
+        return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? ui(dark) : ui(light) })
+    }
+}
+
+public enum KiraKanitTokens {
+    public enum Model {
+${swiftModel}
     }
 
     public enum Spacing {
@@ -63,15 +82,7 @@ ${swiftRadius}
     }
 
     public enum Typography {
-        public static let displayFamily = "${tokens.typography.displayFamily}"
-        public static let bodyFamily = "${tokens.typography.bodyFamily}"
-        public static let heroTitleSize: CGFloat = ${tokens.typography.heroTitleSize}
-        public static let pageTitleSize: CGFloat = ${tokens.typography.pageTitleSize}
-        public static let sectionTitleSize: CGFloat = ${tokens.typography.sectionTitleSize}
-        public static let cardTitleSize: CGFloat = ${tokens.typography.cardTitleSize}
-        public static let bodySize: CGFloat = ${tokens.typography.bodySize}
-        public static let captionSize: CGFloat = ${tokens.typography.captionSize}
-        public static let chipSize: CGFloat = ${tokens.typography.chipSize}
+        ${swiftType}
     }
 
     public enum Motion {
@@ -80,6 +91,10 @@ ${swiftRadius}
         public static let listStaggerSeconds: Double = ${(tokens.motion.listStaggerMs / 1000).toFixed(3)}
         public static let reducedMotionFadeSeconds: Double = ${(tokens.motion.reducedMotionFadeMs / 1000).toFixed(3)}
         public static let maxTransitionSeconds: Double = ${(tokens.motion.maxTransitionMs / 1000).toFixed(3)}
+        public static let modelRiseSeconds: Double = ${tokens.motion.modelRiseMs / 1000}
+        public static let modelStaggerSeconds: Double = ${tokens.motion.modelStaggerMs / 1000}
+        public static let modelLiftSeconds: Double = ${tokens.motion.modelLiftMs / 1000}
+        public static let roofSeconds: Double = ${tokens.motion.roofMs / 1000}
         public static let pressScale: CGFloat = ${tokens.motion.pressScale}
 
         public static var defaultSpring: Animation {
@@ -93,13 +108,9 @@ const swiftOut = path.join(rootDir, 'apps/ios/DesignSystem/Tokens.swift');
 fs.mkdirSync(path.dirname(swiftOut), { recursive: true });
 fs.writeFileSync(swiftOut, swiftContent, 'utf8');
 
-const ktLightColors = colorKeys
-  .map((k) => `    val ${k} = ${hexToKotlinColor(tokens.color.light[k])}`)
-  .join('\n');
-
-const ktDarkColors = colorKeys
-  .map((k) => `    val ${k} = ${hexToKotlinColor(tokens.color.dark[k])}`)
-  .join('\n');
+const ktColorFields = colorKeys.map((k) => `    val ${k}: Color,`).join('\n');
+const ktColors = (mode) =>
+  colorKeys.map((k) => `    ${k} = ${hexToKotlinColor(tokens.color[mode][k])},`).join('\n');
 
 const ktSpacing = Object.entries(tokens.spacing)
   .map(([k, v]) => `    val ${k} = ${v}.dp`)
@@ -109,22 +120,39 @@ const ktRadius = Object.entries(tokens.radius)
   .map(([k, v]) => `    val ${k} = ${v}.dp`)
   .join('\n');
 
+const ktType = Object.entries(typeSizes)
+  .map(([k, v]) => `    val ${k} = ${v}.sp`)
+  .join('\n');
+const ktModel = Object.entries(tokens.model)
+  .map(([k, v]) => `    val ${k} = ${hexToKotlinColor(v)}`)
+  .join('\n');
+
 const ktContent = `// GENERATED FILE — DO NOT EDIT.
 // Source: shared/tokens/tokens.json
 // Regenerate: node tools/gen-tokens.mjs
 
 package dev.kutluhangil.kirakanit.core.designsystem
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-object KiraKanitLightColors {
-${ktLightColors}
-}
+@Immutable
+class KiraKanitColors(
+${ktColorFields}
+)
 
-object KiraKanitDarkColors {
-${ktDarkColors}
+val KiraKanitLightColors = KiraKanitColors(
+${ktColors('light')}
+)
+
+val KiraKanitDarkColors = KiraKanitColors(
+${ktColors('dark')}
+)
+
+object KiraKanitModelColors {
+${ktModel}
 }
 
 object KiraKanitSpacing {
@@ -136,20 +164,17 @@ ${ktRadius}
 }
 
 object KiraKanitTypeSizes {
-    val heroTitle = ${tokens.typography.heroTitleSize}.sp
-    val heroMetric = ${tokens.typography.heroMetricAndroid}.sp
-    val pageTitle = ${tokens.typography.pageTitleSizeAndroid}.sp
-    val sectionTitle = ${tokens.typography.sectionTitleSize}.sp
-    val cardTitle = ${tokens.typography.cardTitleSize}.sp
-    val body = ${tokens.typography.bodySize}.sp
-    val caption = ${tokens.typography.captionSize}.sp
-    val chip = ${tokens.typography.chipSize}.sp
+${ktType}
 }
 
 object KiraKanitMotion {
     const val LIST_STAGGER_MS = ${tokens.motion.listStaggerMs}
     const val REDUCED_MOTION_FADE_MS = ${tokens.motion.reducedMotionFadeMs}
     const val MAX_TRANSITION_MS = ${tokens.motion.maxTransitionMs}
+    const val MODEL_RISE_MS = ${tokens.motion.modelRiseMs}
+    const val MODEL_STAGGER_MS = ${tokens.motion.modelStaggerMs}
+    const val MODEL_LIFT_MS = ${tokens.motion.modelLiftMs}
+    const val ROOF_MS = ${tokens.motion.roofMs}
     const val PRESS_SCALE = ${tokens.motion.pressScale}f
 }
 `;
@@ -161,5 +186,16 @@ const ktOut = path.join(
 fs.mkdirSync(path.dirname(ktOut), { recursive: true });
 fs.writeFileSync(ktOut, ktContent, 'utf8');
 
+// The window behind the first frame uses the same ground color as the app.
+for (const [mode, folder] of [['light', 'values'], ['dark', 'values-night']]) {
+  const xmlOut = path.join(rootDir, 'apps/android/app/src/main/res', folder, 'colors.xml');
+  fs.mkdirSync(path.dirname(xmlOut), { recursive: true });
+  fs.writeFileSync(
+    xmlOut,
+    `<?xml version="1.0" encoding="utf-8"?>\n<!-- GENERATED FILE, DO NOT EDIT. Regenerate: node tools/gen-tokens.mjs -->\n<resources>\n    <color name="ground">${tokens.color[mode].bg}</color>\n</resources>\n`,
+    'utf8'
+  );
+  console.log(`Generated ${xmlOut}`);
+}
 console.log(`Generated ${swiftOut}`);
 console.log(`Generated ${ktOut}`);

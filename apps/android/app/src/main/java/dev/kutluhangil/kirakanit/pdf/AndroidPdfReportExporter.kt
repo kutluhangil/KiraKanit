@@ -2,368 +2,353 @@ package dev.kutluhangil.kirakanit.pdf
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
-import androidx.core.content.res.ResourcesCompat
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import dev.kutluhangil.kirakanit.R
+import dev.kutluhangil.kirakanit.core.designsystem.KiraKanitLightColors
 import dev.kutluhangil.kirakanit.core.integrity.CaptureStep
 import dev.kutluhangil.kirakanit.core.integrity.IntegrityEngine
 import dev.kutluhangil.kirakanit.data.InspectionReport
-import dev.kutluhangil.kirakanit.data.KiraKanitServerClient
 import dev.kutluhangil.kirakanit.data.MediaRecord
+import dev.kutluhangil.kirakanit.data.ReportRepository
 import dev.kutluhangil.kirakanit.data.RoomRecord
-import java.io.ByteArrayOutputStream
+import dev.kutluhangil.kirakanit.ui.Photos
+import dev.kutluhangil.kirakanit.ui.drawSamplePhoto
 import java.io.File
 import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.min
 
+/**
+ * The Turkish PDF of a report. Same pages as the iOS `PdfReportGenerator`; the text stays Turkish in every
+ * interface language because the document is used in Türkiye.
+ */
 object AndroidPdfReportExporter {
-    private const val PAGE_WIDTH = 595
-    private const val PAGE_HEIGHT = 842
-    private const val MARGIN = 44f
-
     fun exportFilename(report: InspectionReport, dateIso: String): String =
         IntegrityEngine.buildPdfFilename(report.city, dateIso, report.kind, report.version)
 
-    fun generatePdfBytes(
-        report: InspectionReport,
-        context: Context? = null,
-        mediaDir: File? = null
-    ): ByteArray {
-        val serifBold = context?.let { runCatching { ResourcesCompat.getFont(it, R.font.source_serif_4_700) }.getOrNull() }
-            ?: Typeface.SERIF
-        val bodyRegular = context?.let { runCatching { ResourcesCompat.getFont(it, R.font.inter_400) }.getOrNull() }
-            ?: Typeface.SANS_SERIF
-        val bodyBold = context?.let { runCatching { ResourcesCompat.getFont(it, R.font.inter_600) }.getOrNull() }
-            ?: Typeface.DEFAULT_BOLD
-
-        val navy = Color.rgb(29, 59, 110)
-        val ink = Color.rgb(15, 27, 45)
-        val muted = Color.rgb(85, 98, 116)
-        val pending = Color.rgb(138, 75, 0)
-        val pendingDot = Color.rgb(196, 106, 0)
-        val surfaceBg = Color.rgb(244, 246, 249)
-
-        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = navy
-            textSize = 24f
-            typeface = serifBold
+    /** Call away from the main thread. */
+    fun export(context: Context, report: InspectionReport, repository: ReportRepository, baseUrl: String): File {
+        val date = (report.createdAt ?: Instant.now()).atZone(ZoneId.systemDefault()).toLocalDate()
+        val folder = File(context.cacheDir, "pdf").apply {
+            deleteRecursively()
+            mkdirs()
         }
-        val h2Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = navy
-            textSize = 13.5f
-            typeface = bodyBold
+        val file = File(folder, exportFilename(report, date.toString()))
+        val document = PdfDocument()
+        try {
+            ReportPdf(context, document, report, repository, baseUrl).draw()
+            file.outputStream().buffered().use(document::writeTo)
+        } finally {
+            document.close()
         }
-        val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = ink
-            textSize = 10.5f
-            typeface = bodyRegular
-        }
-        val bodyBoldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = ink
-            textSize = 10.5f
-            typeface = bodyBold
-        }
-        val mutedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = muted
-            textSize = 9.2f
-            typeface = bodyRegular
-        }
-        val pendingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = pending
-            textSize = 9.2f
-            typeface = bodyBold
-        }
-        val boxPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = surfaceBg
-            style = Paint.Style.FILL
-        }
-        val damageFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(52, 196, 106, 0)
-            style = Paint.Style.FILL
-        }
-        val damageStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = pendingDot
-            style = Paint.Style.STROKE
-            strokeWidth = 2.4f
-        }
+        return file
+    }
+}
 
-        val verifySegment = if (report.id == "demo-kadikoy-giris") "demo" else report.manifestSha256
-        val verifyUrl = "${KiraKanitServerClient.DEFAULT_BASE_URL}/dogrula/$verifySegment"
+private class Shot(val room: RoomRecord, val media: MediaRecord) {
+    val step = CaptureStep.standardSteps.firstOrNull { it.key == media.stepKey }?.titleTr ?: media.stepKey
+    val damages = room.damages.filter { it.mediaId == media.id }
+    val hash = media.sha256.take(16)
+}
 
-        val doc = PdfDocument()
-        var pageNumber = 1
+private class ReportPdf(
+    context: Context,
+    private val document: PdfDocument,
+    private val report: InspectionReport,
+    private val repository: ReportRepository,
+    private val baseUrl: String
+) {
+    private val regular: Typeface = context.resources.getFont(R.font.red_hat_display_500)
+    private val bold: Typeface = context.resources.getFont(R.font.red_hat_display_700)
+    private val ink = Color.rgb(18, 49, 43)
+    private val muted = Color.rgb(59, 90, 83)
+    private val pending = Color.rgb(158, 44, 15)
+    private val dot = Color.rgb(207, 61, 25)
+    private val panel = Color.rgb(237, 244, 242)
 
-        // Page 1: Cover, QR, Turkey details, parties, meters, fixtures, rooms summary
-        var page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber++).create())
-        var canvas = page.canvas
-        var y = 60f
+    private val shots = report.rooms.flatMap { room -> room.media.map { Shot(room, it) } }
+    private val manifest = report.manifestSha256.ifEmpty { report.computeManifestSha256() }
+    private val verifyUrl = "$baseUrl/dogrula/${if (report.isDemo) "demo" else manifest}"
+    private val times = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm", IntegrityEngine.turkishLocale).withZone(ZoneId.systemDefault())
+    private val dates = DateTimeFormatter.ofPattern("d MMMM yyyy", IntegrityEngine.turkishLocale).withZone(ZoneId.systemDefault())
 
-        canvas.drawText("KiraKanıt", MARGIN, y, titlePaint)
-        y += 20f
-        canvas.drawText("${report.kind.labelTr} · Sürüm ${report.version} · ${report.dateDisplay}", MARGIN, y, mutedPaint)
-        y += 26f
-        canvas.drawText(report.propertyLabel, MARGIN, y, h2Paint.apply { textSize = 18f })
-        h2Paint.textSize = 13.5f
-        y += 16f
-        canvas.drawText("Adres: ${report.addressText} ${report.floorUnit}".trim(), MARGIN, y, bodyPaint)
-        y += 14f
-        canvas.drawText("İl: ${report.city} · Toplam anahtar: ${report.keyCount} · Durum: ${report.status.labelTr}", MARGIN, y, mutedPaint)
+    private var number = 0
+    private lateinit var page: PdfDocument.Page
+    private val canvas: Canvas get() = page.canvas
 
-        // Verification QR top-right
-        val qrBmp = generateQrBitmap(verifyUrl, 160)
-        if (qrBmp != null) {
-            val qrRect = RectF(PAGE_WIDTH - MARGIN - 80f, 38f, PAGE_WIDTH - MARGIN, 118f)
-            canvas.drawBitmap(qrBmp, Rect(0, 0, qrBmp.width, qrBmp.height), qrRect, null)
-            canvas.drawText("Doğrulama QR", PAGE_WIDTH - MARGIN - 74f, 130f, mutedPaint)
-            qrBmp.recycle()
-        }
-
-        y += 24f
-        if (report.parties.isNotEmpty()) {
-            canvas.drawText("Taraflar", MARGIN, y, h2Paint)
-            y += 15f
-            report.parties.forEach { p ->
-                canvas.drawText("• ${p.name} (${p.role.labelTr})", MARGIN + 8f, y, bodyPaint)
-                y += 14f
-            }
-            y += 8f
-        }
-
-        val trLines = report.turkeyDetails.pdfSummaryLines()
-        if (trLines.isNotEmpty()) {
-            canvas.drawText("Teslim, Boya, Anahtar ve Depozito Özeti", MARGIN, y, h2Paint)
-            y += 15f
-            trLines.forEach { line ->
-                if (y < PAGE_HEIGHT - 220f) {
-                    canvas.drawText("• $line".take(96), MARGIN + 8f, y, bodyPaint)
-                    y += 14f
-                }
-            }
-            y += 8f
-        }
-
-        canvas.drawText("Sayaç Endeksleri ve Tesisatlar", MARGIN, y, h2Paint)
-        y += 15f
-        report.meters.forEach { m ->
-            val v = if (m.value.isBlank()) "Girilmedi" else "${m.value} ${m.kind.unit}"
-            val sub = if (m.subscriberNo.isBlank()) "" else " · Tesisat: ${m.subscriberNo}"
-            canvas.drawText("• ${m.kind.labelTr}: $v$sub", MARGIN + 8f, y, bodyPaint)
-            y += 14f
-        }
-        y += 8f
-
-        if (report.fixtures.isNotEmpty() && y < PAGE_HEIGHT - 160f) {
-            canvas.drawText("Demirbaşlar", MARGIN, y, h2Paint)
-            y += 15f
-            report.fixtures.take(6).forEach { fx ->
-                if (y < PAGE_HEIGHT - 120f) {
-                    canvas.drawText("• $fx", MARGIN + 8f, y, bodyPaint)
-                    y += 14f
-                }
-            }
-            y += 8f
-        }
-
-        if (y < PAGE_HEIGHT - 110f) {
-            canvas.drawText("Oda Özeti (${report.completedRoomCount}/${report.totalRoomCount} tamamlandı)", MARGIN, y, h2Paint)
-            y += 15f
-            report.rooms.forEach { room ->
-                if (y < PAGE_HEIGHT - 44f) {
-                    canvas.drawText(
-                        "• ${room.name}: ${room.photoCount} fotoğraf · ${room.noteCount} hasar notu",
-                        MARGIN + 8f,
-                        y,
-                        bodyPaint
-                    )
-                    y += 13f
-                }
-            }
-        }
-        doc.finishPage(page)
-
-        // Room Photo Grid Pages (6 photos per page, 2x3) with damage circle overlays
-        data class PhotoEntry(val room: RoomRecord, val media: MediaRecord)
-        val allPhotos = report.rooms.flatMap { rm -> rm.media.map { PhotoEntry(rm, it) } }
-        val perPage = 6
-        val colWidth = (PAGE_WIDTH - MARGIN * 2 - 16f) / 2f
-        val photoHeight = 148f
-        val rowHeight = 228f
-
-        var idx = 0
-        while (idx < allPhotos.size) {
-            page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber++).create())
-            canvas = page.canvas
-            canvas.drawText("Oda Fotoğrafları ve Hasar Notları", MARGIN, 48f, h2Paint)
-
-            val slice = allPhotos.subList(idx, minOf(idx + perPage, allPhotos.size))
-            slice.forEachIndexed { localIdx, entry ->
-                val col = localIdx % 2
-                val row = localIdx / 2
-                val left = MARGIN + col * (colWidth + 16f)
-                val top = 68f + row * rowHeight
-                val imgRect = RectF(left, top, left + colWidth, top + photoHeight)
-
-                canvas.drawRoundRect(imgRect, 8f, 8f, boxPaint)
-                val bmp = loadScaledBitmap(mediaDir, entry.media, 480, 360)
-                if (bmp != null) {
-                    canvas.drawBitmap(bmp, Rect(0, 0, bmp.width, bmp.height), imgRect, null)
-                    bmp.recycle()
-                } else {
-                    canvas.drawText(
-                        "${entry.room.name} · ${stepLabel(entry.media.stepKey)}",
-                        left + 10f,
-                        top + photoHeight / 2f,
-                        mutedPaint
-                    )
-                }
-
-                // Draw normalized damage circles directly over the photo
-                val damages = entry.room.damages.filter { it.mediaId == entry.media.id }
-                if (damages.isNotEmpty()) {
-                    canvas.save()
-                    canvas.clipRect(imgRect)
-                    damages.forEach { dmg ->
-                        val (cx, cy, r) = dmg.circle.project(imgRect.width().toDouble(), imgRect.height().toDouble())
-                        canvas.drawCircle(imgRect.left + cx.toFloat(), imgRect.top + cy.toFloat(), r.toFloat(), damageFillPaint)
-                        canvas.drawCircle(imgRect.left + cx.toFloat(), imgRect.top + cy.toFloat(), r.toFloat(), damageStrokePaint)
-                    }
-                    canvas.restore()
-                }
-
-                var captionY = top + photoHeight + 14f
-                canvas.drawText("${entry.room.name} · ${stepLabel(entry.media.stepKey)}", left, captionY, bodyBoldPaint)
-                captionY += 13f
-                canvas.drawText("SHA-256: #${entry.media.sha256.take(16)}", left, captionY, mutedPaint)
-                captionY += 13f
-                damages.take(2).forEach { dmg ->
-                    val prefix = if (dmg.existedAtMoveIn) "[Girişte vardı] " else ""
-                    canvas.drawText("• $prefix${dmg.note}".take(42), left, captionY, pendingPaint)
-                    captionY += 12f
-                }
-            }
-            doc.finishPage(page)
-            idx += perPage
-        }
-
-        // Final Page: Integrity Appendix, Clock Drift, Approvals, Verification Link & Wet Signature
-        page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create())
-        canvas = page.canvas
-        y = 64f
-        canvas.drawText("Bütünlük, Parmak İzi ve Onay Eki", MARGIN, y, titlePaint.apply { textSize = 20f })
-        y += 26f
-        canvas.drawText("Manifest SHA-256:", MARGIN, y, bodyBoldPaint)
-        y += 14f
-        canvas.drawText(report.manifestSha256, MARGIN, y, mutedPaint)
-        y += 16f
-        canvas.drawText("Bağımsız doğrulama: $verifyUrl", MARGIN, y, bodyPaint)
-        y += 22f
-
-        val maxDrift = computeMaxDriftSeconds(report)
-        if (maxDrift > 300) {
-            val mins = maxOf(1, maxDrift / 60)
-            canvas.drawText(
-                "Uyarı: Cihaz saati ile sunucu alış zamanı arasında $mins dk fark tespit edildi; sunucu zamanı esastır.",
-                MARGIN,
-                y,
-                pendingPaint
-            )
-            y += 20f
-        }
-
-        canvas.drawText("Onay Kayıtları", MARGIN, y, h2Paint)
-        y += 16f
-        if (report.approvals.isEmpty()) {
-            canvas.drawText("Durum: ${report.status.labelTr}", MARGIN + 8f, y, bodyPaint)
-            y += 18f
-        } else {
-            report.approvals.forEach { a ->
-                val label = if (a.decision == "approved") "Onaylandı" else "İtiraz var"
-                canvas.drawText("• ${a.partyName} · $label · ${a.verifiedEmail} · IP ${a.ipPrefix}", MARGIN + 8f, y, bodyPaint)
-                y += 15f
-                if (!a.note.isNullOrBlank()) {
-                    canvas.drawText("  Not: ${a.note}", MARGIN + 12f, y, pendingPaint)
-                    y += 15f
-                }
-            }
-            y += 10f
-        }
-
-        canvas.drawText("Hukuki Sınır ve Mevzuat Hatırlatması", MARGIN, y, h2Paint)
-        y += 16f
-        val disclaimerLines = listOf(
-            "Bu belge, tarafların taşınmazın belirtilen tarihteki fiilî durumunu karşılıklı bilgiyle kayda geçirmesi amacıyla üretilmiştir.",
-            "Hukuki görüş, noter tasdiki veya 5070 sayılı Kanun kapsamında nitelikli elektronik imza/zaman damgası değildir;",
-            "HMK md. 199 kapsamında takdiri delil olarak değerlendirilebilecek, SHA-256 parmak izli tarihli durum kaydıdır.",
-            "Olağan yıpranmadan kiracı sorumlu değildir (TBK md. 334); tahliyede eksiklikler hemen yazılı bildirilmelidir (TBK md. 335)."
-        )
-        disclaimerLines.forEach { line ->
-            canvas.drawText(line, MARGIN, y, mutedPaint)
-            y += 14f
-        }
-
-        y += 22f
-        canvas.drawText("İsteğe Bağlı Islak İmza (HMK md. 205/1)", MARGIN, y, h2Paint)
-        y += 22f
-        canvas.drawText("Kiracı Ad Soyad / İmza: ________________________     Tarih: ___/___/20__", MARGIN, y, bodyPaint)
-        y += 24f
-        canvas.drawText("Kiraya Veren / Yetkili Ad Soyad / İmza: ________________________", MARGIN, y, bodyPaint)
-
-        doc.finishPage(page)
-        val out = ByteArrayOutputStream()
-        doc.writeTo(out)
-        doc.close()
-        return out.toByteArray()
+    private fun open() {
+        page = document.startPage(PdfDocument.PageInfo.Builder(WIDTH, HEIGHT, ++number).create())
     }
 
-    private fun generateQrBitmap(content: String, sizePx: Int): Bitmap? = runCatching {
-        val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx)
-        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-        for (x in 0 until sizePx) {
-            for (y in 0 until sizePx) {
-                bmp.setPixel(x, y, if (matrix[x, y]) Color.rgb(15, 27, 45) else Color.WHITE)
+    private fun close() = document.finishPage(page)
+
+    private fun time(iso: String) = runCatching { times.format(Instant.parse(iso)) }.getOrDefault(iso)
+
+    private fun paint(size: Float, isBold: Boolean, color: Int) = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply {
+        textSize = size
+        typeface = if (isBold) bold else regular
+        this.color = color
+    }
+
+    /** One line; [y] is the baseline from the top of the page. */
+    private fun text(text: String, x: Float, y: Float, size: Float, isBold: Boolean = false, color: Int = ink) =
+        canvas.drawText(text, x, y, paint(size, isBold, color))
+
+    private fun layout(text: String, width: Float, size: Float, isBold: Boolean, color: Int, maxLines: Int = Int.MAX_VALUE): StaticLayout =
+        StaticLayout.Builder.obtain(text, 0, text.length, paint(size, isBold, color), width.toInt())
+            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+            .setMaxLines(maxLines)
+            .setEllipsize(if (maxLines == Int.MAX_VALUE) null else android.text.TextUtils.TruncateAt.END)
+            .build()
+
+    private fun StaticLayout.drawAt(x: Float, y: Float): Float {
+        canvas.save()
+        canvas.translate(x, y)
+        draw(canvas)
+        canvas.restore()
+        return height.toFloat()
+    }
+
+    fun draw() {
+        cover()
+        photos()
+        appendix()
+    }
+
+    private fun cover() {
+        open()
+        text("KiraKanıt", MARGIN, 68f, 28f, true)
+        text("${report.kind.labelTr} · Sürüm ${report.version}", MARGIN, 92f, 12.5f, true, muted)
+        var y = 106f + layout(report.propertyLabel, WIDTH - 190f, 20f, true, ink, 2).drawAt(MARGIN, 106f) + 4
+        val address = "${report.addressText} ${report.floorUnit}".trim()
+        if (address.isNotEmpty()) y += layout("Adres: $address", WIDTH - 190f, 10f, false, ink).drawAt(MARGIN, y) + 4
+        val date = report.createdAt?.let(dates::format) ?: report.dateDisplay
+        text("Tarih: $date · Toplam anahtar: ${report.keyCount}", MARGIN, y + 11, 10.5f, color = muted)
+
+        qr(verifyUrl)?.let { canvas.drawBitmap(it, null, RectF(WIDTH - 124f, 54f, WIDTH - 44f, 134f), Paint()) }
+        text("Doğrulama QR", WIDTH - 118f, 146f, 8f, true, muted)
+        legalBox()
+
+        // Sections flow onto as many pages as they need; nothing is dropped from the record.
+        var cursor = max(y + 30, 172f)
+        var bottom = HEIGHT - 170f
+        fun breakPage() {
+            close()
+            open()
+            cursor = 54f
+            bottom = HEIGHT - 54f
+        }
+        fun section(title: String, lines: List<String>, color: Int = ink) {
+            if (lines.isEmpty()) return
+            if (cursor + 34 > bottom) breakPage()
+            text(title, MARGIN, cursor + 12, 12.5f, true)
+            cursor += 20
+            for (line in lines) {
+                val block = layout("• $line", WIDTH - 96f, 9.8f, false, color)
+                if (cursor + block.height > bottom) breakPage()
+                cursor += block.drawAt(MARGIN + 8, cursor) + 2.5f
+            }
+            cursor += 11
+        }
+        section("Taraflar", report.parties.map { "${it.name} (${it.role.labelTr})" })
+        section("Teslim, Boya, Anahtar ve Depozito Özeti", report.turkeyDetails.pdfSummaryLines())
+        section("Sayaç Endeksleri ve Tesisatlar", report.meters.map { meter ->
+            val value = if (meter.value.isEmpty()) "Girilmedi" else "${meter.value} ${meter.kind.unit}"
+            "${meter.kind.labelTr}: $value" + if (meter.subscriberNo.isEmpty()) "" else " · Tesisat: ${meter.subscriberNo}"
+        })
+        section("Demirbaşlar", report.fixtures)
+        section("Hasar Listesi", report.rooms.flatMap { room ->
+            room.damages.map { "${room.name}: ${it.note}, ${it.severity.labelTr}${if (it.existedAtMoveIn) KNOWN else ""}" }
+        }, pending)
+        section("Onay Kayıtları", report.approvals.map { item ->
+            val origin = if (item.ipPrefix == ReportRepository.LOCAL_IP) "yerel cihaz" else "IP ${item.ipPrefix}"
+            "${item.partyName} · ${decision(item.decision)} · ${time(item.decidedAtIsoUtc)} · ${item.verifiedEmail}, $origin" +
+                (item.note?.let { " · Not: $it" } ?: "")
+        })
+        close()
+    }
+
+    private fun decision(value: String) = if (value == "approved") "Onaylandı" else "İtiraz var"
+
+    private fun box(top: Float, bottom: Float) = canvas.drawRect(MARGIN, top, WIDTH - MARGIN, bottom, Paint().apply { color = panel })
+
+    private fun legalBox() {
+        box(HEIGHT - 150f, HEIGHT - 48f)
+        text("Hukuki Sınır ve Bütünlük Notu", 56f, HEIGHT - 132f, 10.5f, true)
+        text("Bu kayıt hukuki görüş, noter tasdiki veya 5070 sayılı nitelikli e-imza/zaman damgası", 56f, HEIGHT - 114f, 9f, color = muted)
+        text("değildir; HMK md. 199 kapsamında takdiri delil olarak değerlendirilebilecek, SHA-256", 56f, HEIGHT - 100f, 9f, color = muted)
+        text("parmak iziyle bütünlüğü doğrulanabilen tarihli bir durum kaydıdır (TBK md. 316, 334, 335).", 56f, HEIGHT - 86f, 9f, color = muted)
+        text("Manifest SHA-256: $manifest", 56f, HEIGHT - 66f, 8f)
+    }
+
+    private fun photos() {
+        // PdfDocument stores bitmaps without JPEG compression, so big reports use fewer pixels per photo.
+        val pixels = if (shots.size > 60) 400 else 560
+        shots.chunked(6).forEachIndexed { pageIndex, group ->
+            open()
+            val first = pageIndex * 6 + 1
+            text("Oda Fotoğrafları ve Medya Kayıtları ($first–${first + group.size - 1} / ${shots.size})", MARGIN, 44f, 13f, true)
+            group.forEachIndexed { slot, shot ->
+                val x = MARGIN + (slot % 2) * (CELL_WIDTH + 15)
+                val top = 66f + (slot / 2) * (CELL_HEIGHT + 14)
+                photo(shot, RectF(x, top, x + CELL_WIDTH, top + PHOTO_HEIGHT), pixels)
+            }
+            close()
+        }
+    }
+
+    private fun photo(shot: Shot, frame: RectF, pixels: Int) {
+        canvas.drawRect(frame, Paint().apply { color = panel })
+        if (shot.media.kind == "video") {
+            text("Video Kaydı (MP4)", frame.left + 14, frame.centerY() - 8, 11f, true)
+            text("Orijinal video dosyası bütünlük özetine dahildir.", frame.left + 14, frame.centerY() + 10, 8.5f, color = muted)
+        } else {
+            bitmap(shot, pixels)?.let { image ->
+                val scale = min(frame.width() / image.width, frame.height() / image.height)
+                val w = image.width * scale
+                val h = image.height * scale
+                val target = RectF(frame.centerX() - w / 2, frame.centerY() - h / 2, frame.centerX() + w / 2, frame.centerY() + h / 2)
+                canvas.drawBitmap(image, null, target, Paint(Paint.FILTER_BITMAP_FLAG))
+                image.recycle()
+                circles(shot, target)
             }
         }
-        bmp
+        text("${shot.room.name} · ${shot.step}", frame.left, frame.bottom + 13, 9.2f, true)
+        text("${time(shot.media.capturedAtIsoUtc)} · #${shot.hash}", frame.left, frame.bottom + 25, 7.8f, color = muted)
+        if (shot.damages.isNotEmpty()) {
+            val notes = shot.damages.joinToString(" | ") { it.note + if (it.existedAtMoveIn) KNOWN else "" }
+            layout("Hasar: $notes", CELL_WIDTH, 7.8f, true, pending, 3).drawAt(frame.left, frame.bottom + 29)
+        }
+    }
+
+    private fun circles(shot: Shot, target: RectF) {
+        canvas.save()
+        canvas.clipRect(target)
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = dot
+            alpha = 51
+        }
+        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = dot
+            style = Paint.Style.STROKE
+            strokeWidth = 2.2f
+        }
+        for (damage in shot.damages) {
+            val (x, y, r) = damage.circle.project(target.width().toDouble(), target.height().toDouble())
+            val cx = target.left + x.toFloat()
+            val cy = target.top + y.toFloat()
+            canvas.drawCircle(cx, cy, r.toFloat(), fill)
+            canvas.drawCircle(cx, cy, r.toFloat(), stroke)
+        }
+        canvas.restore()
+    }
+
+    private fun bitmap(shot: Shot, pixels: Int): Bitmap? {
+        val file = repository.mediaFileFor(shot.media)
+        if (file != null) {
+            val decoded = Photos.decode(file, pixels) ?: return null
+            val scale = pixels.toFloat() / max(decoded.width, decoded.height)
+            if (scale >= 1f) return decoded
+            val small = Bitmap.createScaledBitmap(
+                decoded, ceil(decoded.width * scale).toInt(), ceil(decoded.height * scale).toInt(), true
+            )
+            decoded.recycle()
+            return small
+        }
+        // The sample report has no photo files, so the PDF shows its model rooms.
+        if (!shot.media.id.startsWith("demo-")) return null
+        val image = Bitmap.createBitmap(800, 600, Bitmap.Config.ARGB_8888)
+        CanvasDrawScope().draw(Density(2f), LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(Canvas(image)), Size(800f, 600f)) {
+            drawSamplePhoto(shot.room, shot.media, KiraKanitLightColors)
+        }
+        return image
+    }
+
+    private fun appendix() {
+        open()
+        text("Parmak İzi Eki ve Onay Özeti", MARGIN, 54f, 16f, true)
+        text("Manifest SHA-256: $manifest", MARGIN, 78f, 8.5f, true)
+        var y = 88f
+        // The latest decision of each person; the cover lists every record with its details.
+        val summary = report.approvals.associate { it.partyName to decision(it.decision) }
+            .map { (name, text) -> "$name: $text" }.joinToString(" · ")
+            .ifEmpty { report.status.labelTr }
+        y += layout("Onay Durumu: $summary", WIDTH - 2 * MARGIN, 10f, false, ink).drawAt(MARGIN, y) + 4
+        clockNote()?.let { y += layout("Saat Farkı Notu: $it", WIDTH - 2 * MARGIN, 9f, true, pending).drawAt(MARGIN, y) + 4 }
+        y += layout("Bağımsız doğrulama: $verifyUrl", WIDTH - 2 * MARGIN, 8.2f, false, ink).drawAt(MARGIN, y) + 14
+
+        shots.forEachIndexed { index, shot ->
+            // The signature block needs the end of the last page.
+            if (y > HEIGHT - 54f || (index == shots.lastIndex && y > SIGNATURE_TOP - 6)) {
+                close()
+                open()
+                y = 54f
+            }
+            text("%03d · %s / %s · %s · %s".format(index + 1, shot.room.name, shot.step, time(shot.media.capturedAtIsoUtc), shot.hash), MARGIN, y, 7.4f, color = muted)
+            y += 11.5f
+        }
+        if (y > SIGNATURE_TOP) {
+            close()
+            open()
+        }
+        signatureBox()
+        close()
+    }
+
+    private fun signatureBox() {
+        box(SIGNATURE_TOP, HEIGHT - 44f)
+        text("İsteğe Bağlı Islak İmza (HMK md. 205/1) ve Mevzuat Hatırlatması", 56f, HEIGHT - 136f, 9.5f, true)
+        text("Fotoğraflar tarafların bilgisi dâhilinde çekilmiştir. Olağan yıpranma kiracıya yükletilemez (TBK md. 334);", 56f, HEIGHT - 120f, 8f, color = muted)
+        text("tahliyede tespit edilen eksiklikler hemen yazılı bildirilmelidir (TBK md. 335; uyuşmazlıkta HMK md. 400).", 56f, HEIGHT - 108f, 8f, color = muted)
+        text("Kiracı Ad Soyad / İmza: ________________________     Tarih: ___/___/20__", 56f, HEIGHT - 80f, 9f)
+        text("Kiraya Veren / Yetkili Ad Soyad / İmza: ________________________", 56f, HEIGHT - 58f, 9f)
+    }
+
+    private fun clockNote(): String? {
+        val drift = shots.mapNotNull { shot ->
+            val server = shot.media.receivedAtServerIsoUtc ?: return@mapNotNull null
+            runCatching {
+                IntegrityEngine.evaluateClockDrift(Instant.parse(shot.media.capturedAtIsoUtc).epochSecond, Instant.parse(server).epochSecond)
+            }.getOrNull()?.takeIf { it.warning }?.absDriftSeconds
+        }.maxOrNull() ?: return null
+        return "Uyarı: Bu kayıtta cihaz saati ile sunucu alış zamanı arasında ${max(1, drift / 60)} dakika fark tespit edilmiştir; sunucu alış zamanı esas alınır."
+    }
+
+    private fun qr(content: String): Bitmap? = runCatching {
+        val hints = mapOf(EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M, EncodeHintType.MARGIN to 1)
+        val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, 320, 320, hints)
+        Bitmap.createBitmap(matrix.width, matrix.height, Bitmap.Config.ARGB_8888).apply {
+            for (x in 0 until width) for (y in 0 until height) setPixel(x, y, if (matrix[x, y]) Color.BLACK else Color.WHITE)
+        }
     }.getOrNull()
 
-    private fun stepLabel(key: String): String =
-        CaptureStep.standardSteps.firstOrNull { it.key == key }?.titleTr ?: key
-
-    private fun loadScaledBitmap(mediaDir: File?, media: MediaRecord, reqW: Int, reqH: Int): Bitmap? {
-        if (mediaDir == null || media.kind == "video") return null
-        val file = File(mediaDir, "${media.id}.jpg")
-        if (!file.exists()) return null
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.absolutePath, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        var sample = 1
-        while (bounds.outWidth / sample > reqW * 2 || bounds.outHeight / sample > reqH * 2) {
-            sample *= 2
-        }
-        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-        return runCatching { BitmapFactory.decodeFile(file.absolutePath, opts) }.getOrNull()
-    }
-
-    private fun computeMaxDriftSeconds(report: InspectionReport): Int {
-        var maxDrift = 0
-        report.rooms.forEach { rm ->
-            rm.media.forEach { m ->
-                val srvIso = m.receivedAtServerIsoUtc ?: return@forEach
-                val dev = runCatching { Instant.parse(m.capturedAtIsoUtc).epochSecond }.getOrNull() ?: return@forEach
-                val srv = runCatching { Instant.parse(srvIso).epochSecond }.getOrNull() ?: return@forEach
-                val drift = IntegrityEngine.evaluateClockDrift(dev, srv)
-                if (drift.warning) {
-                    maxDrift = maxOf(maxDrift, drift.absDriftSeconds.toInt())
-                }
-            }
-        }
-        return maxDrift
+    private companion object {
+        const val WIDTH = 595
+        const val HEIGHT = 842
+        const val MARGIN = 44f
+        const val CELL_WIDTH = 246f
+        const val CELL_HEIGHT = 228f
+        const val PHOTO_HEIGHT = 154f
+        const val SIGNATURE_TOP = HEIGHT - 154f
+        const val KNOWN = " (Girişte vardı)"
     }
 }

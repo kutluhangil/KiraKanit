@@ -28,7 +28,7 @@ public final class LocationDistrictProvider: NSObject, CLLocationManagerDelegate
             manager.requestLocation()
         case .denied, .restricted:
             isLocating = false
-            statusMessage = "Konum izni kapalı; ili elle yazabilirsiniz."
+            statusMessage = L.locationUnavailable
         @unknown default:
             isLocating = false
         }
@@ -43,7 +43,7 @@ public final class LocationDistrictProvider: NSObject, CLLocationManagerDelegate
                 }
             } else if status == .denied || status == .restricted {
                 self.isLocating = false
-                self.statusMessage = "Konum izni verilmedi; ili elle girebilirsiniz."
+                self.statusMessage = L.locationUnavailable
             }
         }
     }
@@ -59,7 +59,7 @@ public final class LocationDistrictProvider: NSObject, CLLocationManagerDelegate
     nonisolated public func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         Task { @MainActor in
             self.isLocating = false
-            self.statusMessage = "Konum şu an alınamadı; ili elle girebilirsiniz."
+            self.statusMessage = L.locationUnavailable
         }
     }
 

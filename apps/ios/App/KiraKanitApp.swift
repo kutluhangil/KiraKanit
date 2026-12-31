@@ -9,18 +9,20 @@ struct KiraKanitApp: App {
 
     init() {
         let isUITestDemo = ProcessInfo.processInfo.arguments.contains("--ui-testing-demo")
-        let storageURL: URL? = isUITestDemo ? nil : KiraKanitStore.defaultStorageURL()
+        let isUITestEmpty = ProcessInfo.processInfo.arguments.contains("--ui-testing-empty")
+        let storageURL: URL? = isUITestDemo || isUITestEmpty ? nil : KiraKanitStore.defaultStorageURL()
+        Self.useBrandFontInNavigationBars()
         _store = State(initialValue: KiraKanitStore(storageURL: storageURL, loadDemoIfEmpty: isUITestDemo))
+    }
+
+    private static func useBrandFontInNavigationBars() {
+        guard let title = UIFont(name: "RedHatDisplay-Bold", size: 17) else { return }
+        UINavigationBar.appearance().titleTextAttributes = [.font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: title)]
     }
 
     var body: some Scene {
         WindowGroup {
-            RootView(
-                store: store,
-                purchaseManager: purchaseManager,
-                authManager: authManager,
-                uploadQueue: uploadQueue
-            )
+            RootView(services: AppServices(store: store, purchases: purchaseManager, auth: authManager, uploads: uploadQueue))
         }
     }
 }

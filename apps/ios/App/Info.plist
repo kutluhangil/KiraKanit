@@ -12,6 +12,11 @@
 	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>tr</string>
+		<string>en</string>
+	</array>
 	<key>CFBundleName</key>
 	<string>$(PRODUCT_NAME)</string>
 	<key>CFBundlePackageType</key>
@@ -34,12 +39,10 @@
 	<string>Mevcut daire fotoğraflarını tutanağa eklemek için fotoğraf arşivi erişimi gerekir.</string>
 	<key>UIAppFonts</key>
 	<array>
-		<string>source_serif_4_600.ttf</string>
-		<string>source_serif_4_700.ttf</string>
-		<string>inter_400.ttf</string>
-		<string>inter_500.ttf</string>
-		<string>inter_600.ttf</string>
-		<string>inter_700.ttf</string>
+		<string>red_hat_display_500.ttf</string>
+		<string>red_hat_display_600.ttf</string>
+		<string>red_hat_display_700.ttf</string>
+		<string>red_hat_display_800.ttf</string>
 	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>

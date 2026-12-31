@@ -27,7 +27,7 @@ class ServerMediaUploader(
     override fun upload(job: UploadJob): Result<String> {
         val mediaFile = File(mediaDir, "${job.mediaId}.jpg").takeIf { it.exists() }
             ?: File(mediaDir, "${job.mediaId}.mp4").takeIf { it.exists() }
-            ?: return Result.failure(IllegalStateException("Medya dosyası bulunamadı"))
+            ?: return Result.failure(IllegalStateException("missing file"))
 
         return runCatching {
             val endpoint = URL("${config.baseUrl.trimEnd('/')}/api/v1/media/upload")
@@ -55,7 +55,7 @@ class ServerMediaUploader(
             val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             conn.disconnect()
             if (code !in 200..299) {
-                error("Sunucu hatası ($code): $text")
+                error("HTTP $code")
             }
             runCatching { JSONObject(text).optString("received_at_server", "") }.getOrDefault("")
         }
@@ -68,31 +68,11 @@ class MediaUploadWorker(
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        val queueFile = File(applicationContext.filesDir, "upload-queue-v1.json")
-        val mediaDir = File(applicationContext.filesDir, "media")
-        val queue = UploadQueueManager(queueFile)
-        if (queue.pendingCount == 0) return@withContext Result.success()
-
-        val client = KiraKanitServerClient(applicationContext)
-        val session = client.currentSession() ?: return@withContext Result.success()
-
-        val uploader = ServerMediaUploader(
-            config = ServerUploadConfig(client.baseUrl, session.accessToken),
-            mediaDir = mediaDir
-        )
-        queue.processQueue(uploader)
-
-        // Reflect completed uploads in persisted ReportRepository
-        val completed = queue.jobs.filter { it.state == UploadJobState.COMPLETED && !it.serverReceivedAt.isNullOrBlank() }
-        if (completed.isNotEmpty()) {
-            val repo = ReportRepository(
-                storageFile = File(applicationContext.filesDir, "kirakanit-store-v1.json"),
-                mediaDir = mediaDir
-            )
-            completed.forEach { job ->
-                repo.markMediaUploaded(job.reportId, job.mediaId, job.serverReceivedAt ?: "")
-            }
-        }
+        val container = (applicationContext as KiraKanitApp).container
+        val queue = container.uploads
+        val session = container.server.currentSession() ?: return@withContext Result.success()
+        queue.processQueue(ServerMediaUploader(ServerUploadConfig(container.server.baseUrl, session.accessToken), container.mediaDir))
+        withContext(Dispatchers.Main) { container.repository.applyCompleted(queue) }
 
         // Only retry if retryable jobs remain under MAX_ATTEMPTS
         if (queue.pendingCount > 0) Result.retry() else Result.success()
@@ -109,11 +89,19 @@ class MediaUploadWorker(
                 .setConstraints(constraints)
                 .build()
             WorkManager.getInstance(context)
-                .enqueueUniqueWork(UNIQUE_WORK_NAME, ExistingWorkPolicy.KEEP, req)
+                .enqueueUniqueWork(UNIQUE_WORK_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, req)
         }
 
         fun cancelAll(context: Context) {
             WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK_NAME)
         }
     }
+}
+
+/** Writes the server's receipt time into the reports. Call on the main thread. */
+fun ReportRepository.applyCompleted(queue: UploadQueueManager) {
+    val open = reports.flatMap { it.rooms }.flatMap { it.media }.filterNot { it.uploaded }.map { it.id }.toSet()
+    queue.jobs
+        .filter { it.state == UploadJobState.COMPLETED && it.mediaId in open && !it.serverReceivedAt.isNullOrBlank() }
+        .forEach { markMediaUploaded(it.reportId, it.mediaId, it.serverReceivedAt!!) }
 }

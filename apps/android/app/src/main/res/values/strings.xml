@@ -1,48 +1,343 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- GENERATED FILE — DO NOT EDIT. Source: shared/strings/*.json -->
 <resources>
-    <string name="app_name">KiraKanıt</string>
-    <string name="section_my_reports">TUTANAKLARIM</string>
-    <string name="tab_report">Tutanak</string>
-    <string name="tab_rooms">Odalar</string>
-    <string name="tab_compare">Karşılaştır</string>
-    <string name="tab_settings">Ayarlar</string>
-    <string name="onboarding_headline">Eve girerken taşınmazın durumunu kaydet, çıkışta tarihli durum kaydın hazır olsun.</string>
-    <string name="onboarding_disclaimer">KiraKanıt noter tasdiki veya 5070 sayılı e-imza üretmez; HMK md. 199 kapsamında takdiri delil olarak değerlendirilebilecek, SHA-256 parmak izli tarihli durum kaydı tutar.</string>
-    <string name="onboarding_cta">Giriş tutanağı başlat</string>
-    <string name="onboarding_skip_demo">Örnek tutanağı incele</string>
-    <string name="report_kind_move_in">Giriş tutanağı</string>
-    <string name="report_kind_move_out">Çıkış tutanağı</string>
-    <string name="chip_move_in">Giriş</string>
-    <string name="chip_move_out">Çıkış</string>
-    <string name="chip_compare">Karşılaştır</string>
-    <string name="status_awaiting_landlord">Ev sahibinin onayı bekleniyor</string>
-    <string name="status_locked_approved">İki taraf onayladı · Kilitli</string>
-    <string name="status_disputed">İtiraz notu eklendi</string>
-    <string name="status_draft">Taslak · Çekim sürüyor</string>
-    <string name="room_status_done">Tamam</string>
-    <string name="room_status_missing">Eksik</string>
-    <string name="room_not_captured">Henüz çekilmedi</string>
-    <string name="action_capture_room">Oda çek</string>
-    <string name="action_add_damage">Hasar ekle</string>
-    <string name="action_send_counterparty">Karşı tarafa gönder</string>
-    <string name="action_export_pdf">PDF tutanak oluştur</string>
-    <string name="action_new_property">Yeni mülk ekle</string>
-    <string name="action_create_move_out">Çıkış tutanağı başlat</string>
-    <string name="compare_header">KARŞILAŞTIR</string>
-    <string name="compare_move_in_photo">Giriş fotoğrafı</string>
-    <string name="compare_move_out_photo">Çıkış fotoğrafı</string>
-    <string name="compare_existed_badge">Girişte vardı</string>
-    <string name="integrity_footer_note">Her fotoğrafın parmak izi (SHA-256) ve sunucu saati tutanağa yazılır. İki tarafın onayı PDF\'in son sayfasında.</string>
-    <string name="settings_account">Hesap ve Yedekleme</string>
-    <string name="settings_retention">Veri saklama süresi</string>
-    <string name="settings_retention_default">Çıkıştan 3 yıl sonra sor</string>
-    <string name="settings_privacy">Gizlilik ve KVKK</string>
-    <string name="settings_export">Verilerimi dışa aktar</string>
-    <string name="settings_delete">Hesabı ve kayıtları sil</string>
-    <string name="meters_title">Sayaçlar</string>
-    <string name="meters_subtitle">Elektrik, su, doğalgaz</string>
-    <string name="fixtures_title">Demirbaşlar ve Anahtarlar</string>
-    <string name="damages_title">Hasar listesi</string>
-    <string name="legal_not_advice">Bu kayıt bir hukuki görüş değildir.</string>
+    <string name="app_name" formatted="false">KiraKanıt</string>
+    <string name="tab_report" formatted="false">Tutanak</string>
+    <string name="tab_rooms" formatted="false">Odalar</string>
+    <string name="tab_compare" formatted="false">Karşılaştır</string>
+    <string name="tab_approval" formatted="false">Onay</string>
+    <string name="tab_settings" formatted="false">Ayarlar</string>
+    <string name="onboarding_headline" formatted="false">Evin durumunu kaydet. Çıkışta kanıtın hazır olsun.</string>
+    <string name="onboarding_body" formatted="false">Oda oda fotoğraf çek, iki taraf onaylasın, tutanak kilitlensin.</string>
+    <string name="onboarding_start" formatted="false">Giriş tutanağı başlat</string>
+    <string name="onboarding_demo" formatted="false">Örnek tutanağı incele</string>
+    <string name="legal_boundary" formatted="false">KiraKanıt noter tasdiki ya da 5070 sayılı Kanun kapsamında e-imza üretmez. Takdiri delil olarak değerlendirilebilecek tarihli bir durum kaydı tutar.</string>
+    <string name="report_kind_move_in" formatted="false">Giriş tutanağı</string>
+    <string name="report_kind_move_out" formatted="false">Çıkış tutanağı</string>
+    <string name="chip_move_in" formatted="false">Giriş</string>
+    <string name="chip_move_out" formatted="false">Çıkış</string>
+    <string name="status_draft" formatted="false">Taslak</string>
+    <string name="status_sent" formatted="false">Onay bekleniyor</string>
+    <string name="status_approved" formatted="false">Onayladı</string>
+    <string name="status_disputed" formatted="false">İtiraz etti</string>
+    <string name="status_locked" formatted="false">Kilitli</string>
+    <string name="role_tenant" formatted="false">Kiracı</string>
+    <string name="role_landlord" formatted="false">Ev sahibi</string>
+    <string name="role_agent" formatted="false">Emlakçı</string>
+    <string name="badge_done" formatted="false">Tamam</string>
+    <string name="badge_missing" formatted="false">Eksik</string>
+    <string name="model_turn" formatted="false">Döndür</string>
+    <string name="model_label" formatted="false">Evin üç boyutlu maketi</string>
+    <string name="report_progress">%1$s, %2$s/%3$s alan çekildi</string>
+    <string name="report_menu_item">%1$s, %2$s, sürüm %3$s</string>
+    <string name="report_menu_label">%1$s, tutanak değiştir</string>
+    <string name="room_not_captured" formatted="false">Henüz çekilmedi</string>
+    <string name="room_summary">%1$s fotoğraf</string>
+    <string name="room_summary_notes">%1$s fotoğraf, %2$s hasar notu</string>
+    <string name="room_detail_hint" formatted="false">Hasarı işaretlemek için fotoğrafa dokun.</string>
+    <string name="room_living" formatted="false">Salon</string>
+    <string name="room_living_studio" formatted="false">Salon / Yaşam</string>
+    <string name="room_kitchen" formatted="false">Mutfak</string>
+    <string name="room_bath" formatted="false">Banyo</string>
+    <string name="room_bath_upper" formatted="false">Üst Banyo</string>
+    <string name="room_balcony" formatted="false">Balkon</string>
+    <string name="room_terrace" formatted="false">Teras / Balkon</string>
+    <string name="room_hall" formatted="false">Antre</string>
+    <string name="room_wc" formatted="false">WC</string>
+    <string name="room_meters" formatted="false">Sayaçlar</string>
+    <string name="room_bed">Yatak %1$s</string>
+    <string name="action_new_report" formatted="false">Yeni tutanak</string>
+    <string name="action_delete_report" formatted="false">Bu tutanağı sil</string>
+    <string name="action_open_room" formatted="false">Odayı aç</string>
+    <string name="action_add_photo" formatted="false">Yeni fotoğraf ekle</string>
+    <string name="action_capture_room" formatted="false">Bu odayı çek</string>
+    <string name="action_enter_meters" formatted="false">Sayaçları gir</string>
+    <string name="action_capture_meters" formatted="false">Sayaçların fotoğrafını çek</string>
+    <string name="action_read_meter" formatted="false">Fotoğraftan oku</string>
+    <string name="action_cancel" formatted="false">Vazgeç</string>
+    <string name="action_close" formatted="false">Kapat</string>
+    <string name="action_delete" formatted="false">Sil</string>
+    <string name="action_save" formatted="false">Kaydet</string>
+    <string name="action_add" formatted="false">Ekle</string>
+    <string name="action_create" formatted="false">Oluştur</string>
+    <string name="action_ok" formatted="false">Tamam</string>
+    <string name="action_share" formatted="false">Paylaş</string>
+    <string name="action_open_settings" formatted="false">Ayarları aç</string>
+    <string name="action_mark_damage" formatted="false">Son fotoğrafta hasar işaretle</string>
+    <string name="action_save_damage" formatted="false">Hasarı kaydet</string>
+    <string name="action_delete_damage" formatted="false">Hasar notunu sil</string>
+    <string name="action_start_move_out" formatted="false">Çıkış tutanağı başlat</string>
+    <string name="action_face_to_face" formatted="false">Yüz yüze onayla ve kilitle</string>
+    <string name="action_send_link" formatted="false">Onay bağlantısı gönder</string>
+    <string name="action_new_version">Sürüm %1$s taslağını aç</string>
+    <string name="action_pdf" formatted="false">PDF tutanağı aç</string>
+    <string name="action_approve_lock" formatted="false">Onayla ve kilitle</string>
+    <string name="action_object" formatted="false">İtirazı kaydet</string>
+    <string name="action_share_demo" formatted="false">Örnek onay sayfasını paylaş</string>
+    <string name="action_create_link" formatted="false">Bağlantı oluştur</string>
+    <string name="action_share_link" formatted="false">Bağlantıyı paylaş</string>
+    <string name="action_refresh_status" formatted="false">Durumu yenile</string>
+    <string name="action_sign_in" formatted="false">Giriş yap</string>
+    <string name="action_sign_out" formatted="false">Çıkış yap</string>
+    <string name="action_send_code" formatted="false">Giriş kodu gönder</string>
+    <string name="action_resend_code" formatted="false">Kodu yeniden gönder</string>
+    <string name="action_verify_code" formatted="false">Kodu doğrula</string>
+    <string name="action_change_email" formatted="false">E-postayı değiştir</string>
+    <string name="action_buy">Tek seferlik %1$s ile aç</string>
+    <string name="action_restore" formatted="false">Satın alımı geri yükle</string>
+    <string name="action_retry_products" formatted="false">Fiyatı yeniden yükle</string>
+    <string name="action_see_pack" formatted="false">Tutanak Paketi</string>
+    <string name="action_share_archive" formatted="false">Arşivi paylaş</string>
+    <string name="action_delete_account" formatted="false">Hesabı ve tüm kayıtları sil</string>
+    <string name="action_delete_local" formatted="false">Bu cihazdaki kayıtları sil</string>
+    <string name="action_use_location" formatted="false">Konumumdan doldur</string>
+    <string name="action_use_sample" formatted="false">Örnek metni kullan</string>
+    <string name="empty_report_title" formatted="false">Henüz tutanak yok</string>
+    <string name="empty_report_message" formatted="false">Evin bilgilerini gir, maketi odaları çektikçe kurulsun.</string>
+    <string name="empty_rooms_message" formatted="false">Odalar, ilk tutanağı oluşturunca burada görünür.</string>
+    <string name="empty_compare_message" formatted="false">Giriş ve çıkış fotoğraflarını yan yana görmek için önce bir tutanak oluştur.</string>
+    <string name="empty_approval_message" formatted="false">Onay almak için önce bir tutanak oluştur.</string>
+    <string name="delete_report_title" formatted="false">Tutanak silinsin mi?</string>
+    <string name="delete_report_message" formatted="false">Fotoğraflar ve notlar bu cihazdan kalıcı olarak silinir.</string>
+    <string name="delete_photo_title" formatted="false">Fotoğraf silinsin mi?</string>
+    <string name="delete_photo_message" formatted="false">Bu fotoğraftaki hasar notları da silinir.</string>
+    <string name="alert_storage_title" formatted="false">Kayıt sorunu</string>
+    <string name="error_title" formatted="false">İşlem tamamlanmadı</string>
+    <string name="add_room_title" formatted="false">Oda ekle</string>
+    <string name="add_room_subtitle" formatted="false">Kiler, çalışma odası, depo</string>
+    <string name="add_room_placeholder" formatted="false">Oda adı</string>
+    <string name="details_title" formatted="false">Teslim ve depozito</string>
+    <string name="details_subtitle">%1$s anahtar ve kart, boya, tesisat</string>
+    <string name="damages_and_meters_title" formatted="false">Hasar ve sayaçlar</string>
+    <string name="damages_and_meters_subtitle">%1$s hasar notu, %2$s/3 sayaç girildi</string>
+    <string name="compare_title">%1$s: ne değişti?</string>
+    <string name="compare_moment">%1$s, %2$s</string>
+    <string name="compare_no_date" formatted="false">tarih yok</string>
+    <string name="compare_slider" formatted="false">Giriş ve çıkış arasında geçiş</string>
+    <string name="compare_no_move_out" formatted="false">Çıkış tutanağı henüz yok. Başlatınca giriş fotoğrafları kamerada kılavuz olur.</string>
+    <string name="compare_no_damage" formatted="false">Bu odada hasar notu yok.</string>
+    <string name="compare_known" formatted="false">Girişte vardı</string>
+    <string name="compare_new" formatted="false">Yeni</string>
+    <string name="compare_photos" formatted="false">Fotoğraflar</string>
+    <string name="compare_no_move_in_photo" formatted="false">Girişte bu açı çekilmemiş.</string>
+    <string name="compare_no_move_out_photo" formatted="false">Çıkışta bu açı henüz çekilmedi.</string>
+    <string name="photo_fingerprint">Parmak izi %1$s</string>
+    <string name="photo_missing" formatted="false">Fotoğraf dosyası bulunamadı</string>
+    <string name="photo_of">%1$s fotoğrafı</string>
+    <string name="photo_mark_hint" formatted="false">Hasar işaretlemek için dokun</string>
+    <string name="photo_delete">%1$s fotoğrafını sil</string>
+    <string name="approval_title_open" formatted="false">Çatıyı birlikte kapatın</string>
+    <string name="approval_subtitle_open" formatted="false">İki onay tamamlanınca tutanak kilitlenir, kayıt değişmez.</string>
+    <string name="approval_title_locked" formatted="false">Çatı kapandı</string>
+    <string name="approval_subtitle_locked" formatted="false">Tutanak kilitlendi. Değişiklik yeni sürüm açar.</string>
+    <string name="party_other" formatted="false">Karşı taraf</string>
+    <string name="party_row">%1$s %2$s</string>
+    <string name="pdf_title" formatted="false">PDF tutanak</string>
+    <string name="pdf_subtitle" formatted="false">Fotoğraflar, parmak izleri ve onaylar tek belgede. Belge Türkçedir.</string>
+    <string name="pdf_preview" formatted="false">PDF önizleme</string>
+    <string name="pdf_working" formatted="false">PDF hazırlanıyor</string>
+    <string name="handover_title" formatted="false">Tahliye ve anahtar teslimi</string>
+    <string name="handover_footer" formatted="false">TBK 335 uyarınca kiraya veren, tespit ettiği eksikleri kiracıya hemen yazılı bildirir. Bu metin Türkçe PDF\'e yazılır.</string>
+    <string name="fingerprint_title" formatted="false">Tutanağın parmak izi</string>
+    <string name="integrity_footer_note" formatted="false">Her fotoğrafın SHA-256 parmak izi tutanağa yazılır. Fotoğraf değişirse parmak izi tutmaz.</string>
+    <string name="history_title" formatted="false">Onay geçmişi</string>
+    <string name="history_row">%1$s: %2$s</string>
+    <string name="history_local" formatted="false">Bu cihazda, yüz yüze</string>
+    <string name="history_remote">Bağlantıyla, %1$s, IP %2$s</string>
+    <string name="face_to_face_title" formatted="false">Yüz yüze onay</string>
+    <string name="face_to_face_confirm" formatted="false">Tutanağı okudum, onaylıyorum</string>
+    <string name="status_prepared" formatted="false">Hazırladı</string>
+    <string name="objection_who" formatted="false">İtiraz eden</string>
+    <string name="face_to_face_footer" formatted="false">Herkes telefonu eline alıp tutanağı inceler ve kendi onayını kendisi açar.</string>
+    <string name="field_party_name" formatted="false">Ad soyad</string>
+    <string name="objection_title" formatted="false">İtirazın mı var?</string>
+    <string name="objection_placeholder" formatted="false">Neye katılmıyorsun?</string>
+    <string name="objection_footer" formatted="false">İtiraz tutanağa eklenir, tutanak kilitlenmez.</string>
+    <string name="share_link_title" formatted="false">Onay bağlantısı</string>
+    <string name="share_link_footer" formatted="false">Karşı taraf uygulama kurmadan, e-postasına gelen kodla onaylar. Bağlantıyı göndererek tutanağı sen de onaylamış olursun. Fotoğraflar bu adımda sunucuya yüklenir.</string>
+    <string name="share_demo_footer" formatted="false">Örnek tutanak sunucuya yüklenmez. Karşı tarafın ne göreceğini bu sayfada inceleyebilirsin.</string>
+    <string name="share_recipient_title" formatted="false">Kim onaylayacak?</string>
+    <string name="field_recipient_email" formatted="false">Karşı tarafın e-postası</string>
+    <string name="share_sign_in_title" formatted="false">Önce giriş yap</string>
+    <string name="share_sign_in_footer" formatted="false">Bağlantı göndermek için hesap gerekir. Yüz yüze onay hesapsız çalışır.</string>
+    <string name="share_status_title" formatted="false">Karşı tarafın yanıtı</string>
+    <string name="share_working" formatted="false">Fotoğraflar yükleniyor</string>
+    <string name="share_link_ready" formatted="false">Bağlantı hazır.</string>
+    <string name="share_status_now">Durum: %1$s</string>
+    <string name="share_status_outdated" formatted="false">Karşı taraf, sonradan değiştirdiğin önceki hâli onayladı. Bu cihazdaki hâl onaylı değil: yeni sürüm açıp onu gönder.</string>
+    <string name="share_message">KiraKanıt %1$s: %2$s. Tutanağı incelemek ve onaylamak için: %4$s (parmak izi %3$s)</string>
+    <string name="paywall_title" formatted="false">Bütün evi kur</string>
+    <string name="paywall_subtitle" formatted="false">İlk iki oda ücretsiz. Tutanak Paketi bir kez alınır, abonelik değildir.</string>
+    <string name="paywall_rooms" formatted="false">Sınırsız oda ve tutanak</string>
+    <string name="paywall_pdf" formatted="false">Parmak izli PDF tutanak</string>
+    <string name="paywall_approval" formatted="false">Bağlantıyla karşı taraf onayı</string>
+    <string name="paywall_compare" formatted="false">Giriş ve çıkış karşılaştırması</string>
+    <string name="paywall_active" formatted="false">Tutanak Paketi açık</string>
+    <string name="purchase_unavailable" formatted="false">Fiyat şu an alınamadı. Bağlantını kontrol edip yeniden dene.</string>
+    <string name="purchase_done" formatted="false">Satın alma tamamlandı, her şey açıldı.</string>
+    <string name="purchase_failed" formatted="false">Satın alma tamamlanamadı. Yeniden dene.</string>
+    <string name="purchase_pending" formatted="false">Satın alma onay bekliyor.</string>
+    <string name="purchase_restored" formatted="false">Satın alımın geri yüklendi.</string>
+    <string name="purchase_none_found" formatted="false">Bu hesapta satın alım bulunamadı.</string>
+    <string name="purchase_restore_failed" formatted="false">Satın alım geri yüklenemedi. Bağlantını kontrol et.</string>
+    <string name="link_privacy" formatted="false">Gizlilik ve KVKK</string>
+    <string name="link_terms" formatted="false">Kullanım koşulları</string>
+    <string name="link_support" formatted="false">Destek</string>
+    <string name="settings_account" formatted="false">Hesap</string>
+    <string name="settings_account_footer" formatted="false">Uygulama hesapsız çalışır. Hesap yalnız onay bağlantısı ve sunucu yedeği için gerekir.</string>
+    <string name="account_signed_in" formatted="false">Giriş yapıldı</string>
+    <string name="account_apple_relay" formatted="false">Apple ile gizli e-posta</string>
+    <string name="account_pending" formatted="false">Bekleyen yükleme</string>
+    <string name="account_wifi_only" formatted="false">Yalnız Wi-Fi ile yükle</string>
+    <string name="field_email" formatted="false">E-posta</string>
+    <string name="field_code" formatted="false">6 haneli kod</string>
+    <string name="sign_out_title" formatted="false">Çıkış yapılsın mı?</string>
+    <string name="sign_out_message" formatted="false">Bu cihazdaki tutanaklar ve fotoğraflar silinir. Saklamak istiyorsan önce verilerini dışa aktar.</string>
+    <string name="delete_account_title" formatted="false">Hesap silinsin mi?</string>
+    <string name="delete_account_message" formatted="false">Hesabın, sunucudaki ve bu cihazdaki bütün tutanaklar kalıcı olarak silinir.</string>
+    <string name="delete_local_title" formatted="false">Kayıtlar silinsin mi?</string>
+    <string name="delete_local_message" formatted="false">Bu cihazdaki bütün tutanaklar ve fotoğraflar kalıcı olarak silinir.</string>
+    <string name="settings_purchase" formatted="false">Satın alma</string>
+    <string name="settings_data" formatted="false">Verilerim</string>
+    <string name="settings_data_footer" formatted="false">Süre dolunca uygulama silmeden önce sana sorar. Dışa aktarma, bütün tutanakları ve fotoğrafları tek zip dosyasına koyar.</string>
+    <string name="settings_retention" formatted="false">Çıkıştan sonra sakla</string>
+    <string name="settings_export" formatted="false">Verilerimi dışa aktar</string>
+    <string name="export_working" formatted="false">Arşiv hazırlanıyor</string>
+    <string name="retention_years">%1$s yıl</string>
+    <string name="retention_never" formatted="false">Süresiz</string>
+    <string name="retention_ask_title" formatted="false">Eski tutanak silinsin mi?</string>
+    <string name="retention_ask_message">%1$s için seçtiğin %2$s yıllık saklama süresi doldu. Silersen giriş ve çıkış tutanakları birlikte kaldırılır.</string>
+    <string name="retention_keep" formatted="false">Sakla</string>
+    <string name="settings_about" formatted="false">Hakkında</string>
+    <string name="settings_version" formatted="false">Sürüm</string>
+    <string name="new_report_title" formatted="false">Yeni giriş tutanağı</string>
+    <string name="section_home" formatted="false">Ev</string>
+    <string name="field_home_name" formatted="false">Kısa ad (ör. Kadıköy daire)</string>
+    <string name="field_home_type" formatted="false">Ev tipi</string>
+    <string name="field_furnished" formatted="false">Eşyalı</string>
+    <string name="field_city" formatted="false">İlçe ve şehir</string>
+    <string name="field_address" formatted="false">Açık adres</string>
+    <string name="field_unit" formatted="false">Kat ve daire no</string>
+    <string name="home_duplex" formatted="false">Dubleks</string>
+    <string name="section_parties" formatted="false">Taraflar</string>
+    <string name="section_parties_footer" formatted="false">Boş bıraktığın kişi tutanağa yazılmaz.</string>
+    <string name="field_role_name">%1$s adı</string>
+    <string name="field_role_email">%1$s e-postası</string>
+    <string name="section_paint" formatted="false">Boya</string>
+    <string name="section_paint_footer" formatted="false">Olağan kullanımdan doğan eskime kiracıdan istenmez (TBK 334).</string>
+    <string name="field_paint" formatted="false">Boya durumu</string>
+    <string name="field_paint_note" formatted="false">Boya notu</string>
+    <string name="paint_fresh" formatted="false">Yeni boyalı</string>
+    <string name="paint_clean" formatted="false">Temiz (hafif izli)</string>
+    <string name="paint_none" formatted="false">Boyasız teslim</string>
+    <string name="paint_tenant" formatted="false">Kiracı boyayacak</string>
+    <string name="section_keys" formatted="false">Anahtarlar ve kartlar</string>
+    <string name="field_door_keys">Daire anahtarı: %1$s</string>
+    <string name="field_building_tags">Bina kartı: %1$s</string>
+    <string name="field_remotes">Garaj kumandası: %1$s</string>
+    <string name="field_mailbox_keys">Posta kutusu anahtarı: %1$s</string>
+    <string name="field_site_cards">Site kartı: %1$s</string>
+    <string name="field_lock_changed" formatted="false">Kilit değişti</string>
+    <string name="section_deposit" formatted="false">Depozito ve aidat</string>
+    <string name="section_deposit_footer" formatted="false">Konut kirasında depozito üç aylık kirayı aşamaz (TBK 342).</string>
+    <string name="field_deposit" formatted="false">Depozito tutarı</string>
+    <string name="field_currency" formatted="false">Para birimi</string>
+    <string name="currency_gold" formatted="false">Gram altın</string>
+    <string name="field_payment" formatted="false">Ödeme şekli</string>
+    <string name="pay_transfer" formatted="false">IBAN / Havale</string>
+    <string name="pay_deposit" formatted="false">Vadeli hesap (TBK 342)</string>
+    <string name="pay_cash" formatted="false">Elden</string>
+    <string name="field_refund_note" formatted="false">İade notu</string>
+    <string name="field_dues_cleared" formatted="false">Aidat borcu yok</string>
+    <string name="field_dues_note" formatted="false">Aidat notu</string>
+    <string name="section_systems" formatted="false">Tesisat</string>
+    <string name="field_boiler" formatted="false">Kombi</string>
+    <string name="field_damp" formatted="false">Nem ve küf</string>
+    <string name="field_windows" formatted="false">Pencereler</string>
+    <string name="field_plumbing" formatted="false">Su tesisatı</string>
+    <string name="system_works" formatted="false">Çalışıyor</string>
+    <string name="system_faulty" formatted="false">Sorunlu, bakım gerekli</string>
+    <string name="system_absent" formatted="false">Yok</string>
+    <string name="fixtures_title" formatted="false">Demirbaşlar</string>
+    <string name="field_fixture" formatted="false">Demirbaş adı</string>
+    <string name="field_returned_at" formatted="false">Anahtar teslim tarihi</string>
+    <string name="field_received_by" formatted="false">Teslim alan</string>
+    <string name="field_statement" formatted="false">Tahliye açıklaması</string>
+    <string name="locked_notice">Bu tutanak kilitli. Değişiklik için Onay ekranından sürüm %1$s taslağını aç.</string>
+    <string name="meters_title" formatted="false">Sayaçlar</string>
+    <string name="meters_subtitle" formatted="false">Elektrik, su, doğalgaz</string>
+    <string name="meters_footer" formatted="false">Fotoğraf kanıt olarak saklanır. Okunan değeri sayaçla karşılaştır.</string>
+    <string name="meter_electric" formatted="false">Elektrik</string>
+    <string name="meter_water" formatted="false">Su</string>
+    <string name="meter_gas" formatted="false">Doğalgaz</string>
+    <string name="meter_value">%1$s sayacı, %2$s</string>
+    <string name="meter_reading" formatted="false">Okunuyor</string>
+    <string name="meter_check" formatted="false">Okunan değeri sayaçla karşılaştır.</string>
+    <string name="meter_not_read" formatted="false">Rakam okunamadı, elle gir.</string>
+    <string name="field_subscriber" formatted="false">Abone no</string>
+    <string name="damages_title" formatted="false">Hasar notları</string>
+    <string name="damages_empty" formatted="false">Hasar notu yok. Bir odanın fotoğrafına dokunup ekleyebilirsin.</string>
+    <string name="damage_row">%1$s, %2$s</string>
+    <string name="damage_title" formatted="false">Hasar işaretle</string>
+    <string name="damage_edit_title" formatted="false">Hasar notunu düzenle</string>
+    <string name="damage_hint" formatted="false">Daireyi hasarın üstüne sürükle.</string>
+    <string name="damage_area" formatted="false">Hasar alanı</string>
+    <string name="damage_size" formatted="false">Daire boyutu</string>
+    <string name="damage_position">Yatay yüzde %1$s, dikey yüzde %2$s</string>
+    <string name="damage_move_left" formatted="false">Sola taşı</string>
+    <string name="damage_move_right" formatted="false">Sağa taşı</string>
+    <string name="damage_move_up" formatted="false">Yukarı taşı</string>
+    <string name="damage_move_down" formatted="false">Aşağı taşı</string>
+    <string name="damage_note_title" formatted="false">Not</string>
+    <string name="damage_note_placeholder" formatted="false">Ne görüyorsun? (ör. Kapı kolu gevşek)</string>
+    <string name="damage_kind" formatted="false">Hasar türü</string>
+    <string name="damage_known" formatted="false">Girişte vardı</string>
+    <string name="severity_scratch" formatted="false">Çizik</string>
+    <string name="severity_broken" formatted="false">Kırık</string>
+    <string name="severity_stain" formatted="false">Leke</string>
+    <string name="severity_missing" formatted="false">Eksik</string>
+    <string name="severity_not_working" formatted="false">Çalışmıyor</string>
+    <string name="capture_step">%1$s, %2$s/%3$s</string>
+    <string name="capture_shutter" formatted="false">Fotoğraf çek</string>
+    <string name="capture_library" formatted="false">Arşiv</string>
+    <string name="capture_video" formatted="false">Video</string>
+    <string name="ghost_show" formatted="false">Giriş fotoğrafını göster</string>
+    <string name="ghost_hide" formatted="false">Giriş fotoğrafını gizle</string>
+    <string name="step_wide" formatted="false">Genel açı</string>
+    <string name="step_wide_hint" formatted="false">Kapıdan durup odanın tamamını al.</string>
+    <string name="step_walls" formatted="false">Duvarlar</string>
+    <string name="step_walls_hint" formatted="false">Boya, çizik ve delikler görünsün.</string>
+    <string name="step_floor" formatted="false">Zemin</string>
+    <string name="step_floor_hint" formatted="false">Parke, seramik ve süpürgelikleri çek.</string>
+    <string name="step_ceiling" formatted="false">Tavan</string>
+    <string name="step_ceiling_hint" formatted="false">Nem izi, çatlak ve lambalara bak.</string>
+    <string name="step_doors" formatted="false">Kapı ve pencereler</string>
+    <string name="step_doors_hint" formatted="false">Kolları, camları ve kilitleri çek.</string>
+    <string name="step_appliances" formatted="false">Cihaz ve demirbaşlar</string>
+    <string name="step_appliances_hint" formatted="false">Ocak, kombi, dolap ve prizleri çek.</string>
+    <string name="camera_denied_title" formatted="false">Kamera izni kapalı</string>
+    <string name="camera_denied_message" formatted="false">Fotoğraf çekmek için Ayarlar\'dan izin ver ya da arşivden seç.</string>
+    <string name="location_unavailable" formatted="false">Konum alınamadı. İlçeyi elle yazabilirsin.</string>
+    <string name="error_store_recovered">Tutanak dosyası okunamadı. Özgün dosya cihazda yedeklendi: %1$s</string>
+    <string name="error_store_not_saved" formatted="false">Son değişiklik kaydedilemedi. Cihazda yer aç ve yeniden dene.</string>
+    <string name="error_not_signed_in" formatted="false">Bağlantı göndermek için önce giriş yap.</string>
+    <string name="error_missing_file" formatted="false">Fotoğraf dosyası bu cihazda bulunamadı.</string>
+    <string name="error_demo_share" formatted="false">Örnek tutanak gönderilemez. Önce kendi evini ekle.</string>
+    <string name="error_incomplete_uploads">%1$s dosya yüklenemedi. Bağlantını kontrol edip yeniden dene.</string>
+    <string name="error_session_expired" formatted="false">Oturumun sona erdi. Yeniden giriş yap.</string>
+    <string name="error_server">Sunucu isteği tamamlayamadı (%1$s). Biraz sonra yeniden dene.</string>
+    <string name="error_email_invalid" formatted="false">Geçerli bir e-posta gir.</string>
+    <string name="error_code_required" formatted="false">E-postayı ve 6 haneli kodu gir.</string>
+    <string name="error_account_delete">Hesap silinemedi: %1$s</string>
+    <string name="error_apple" formatted="false">Apple ile giriş tamamlanmadı. Yeniden dene ya da e-posta kodu kullan.</string>
+    <string name="error_export" formatted="false">Arşiv oluşturulamadı. Cihazda yer aç ve yeniden dene.</string>
+    <string name="error_no_camera" formatted="false">Bu cihazda kamera yok. Fotoğrafı arşivden seç.</string>
+    <string name="error_photo_load" formatted="false">Fotoğraf açılamadı. Başka bir fotoğraf seç.</string>
+    <string name="error_photo_save" formatted="false">Fotoğraf kaydedilemedi. Cihazda yer aç ve yeniden dene.</string>
+    <string name="error_photo_take" formatted="false">Fotoğraf çekilemedi. Yeniden dene.</string>
+    <string name="auth_code_sent" formatted="false">Kod e-postana gönderildi, 10 dakika geçerli.</string>
+    <string name="auth_signed_in">Giriş yapıldı: %1$s</string>
+    <string name="auth_signed_in_apple" formatted="false">Apple ile giriş yapıldı.</string>
+    <string name="auth_signed_out" formatted="false">Çıkış yapıldı.</string>
+    <string name="auth_account_deleted" formatted="false">Hesabın ve sunucudaki kayıtların silindi.</string>
 </resources>

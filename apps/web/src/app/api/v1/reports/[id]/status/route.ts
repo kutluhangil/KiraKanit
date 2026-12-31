@@ -44,8 +44,11 @@ export async function GET(
 
   const approvals = db
     .prepare(
-      `SELECT id, decision, note, verified_email, ip_prefix, manifest_sha256, decided_at
-       FROM approvals WHERE report_id = ? ORDER BY decided_at ASC`
+      `SELECT a.id, a.decision, a.note, a.verified_email, a.ip_prefix, a.manifest_sha256, a.decided_at,
+              pt.name AS party_name
+       FROM approvals a
+       LEFT JOIN parties pt ON pt.id = a.party_id
+       WHERE a.report_id = ? ORDER BY a.decided_at ASC`
     )
     .all(report.id);
 

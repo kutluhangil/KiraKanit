@@ -1,48 +1,343 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- GENERATED FILE — DO NOT EDIT. Source: shared/strings/*.json -->
 <resources>
-    <string name="app_name">KiraKanıt</string>
-    <string name="section_my_reports">MY REPORTS</string>
-    <string name="tab_report">Report</string>
-    <string name="tab_rooms">Rooms</string>
-    <string name="tab_compare">Compare</string>
-    <string name="tab_settings">Settings</string>
-    <string name="onboarding_headline">Document the property at move-in so your dated handover record is ready at move-out.</string>
-    <string name="onboarding_disclaimer">KiraKanıt does not issue a notarized deed or qualified e-signature; it creates a dated, SHA-256 verifiable handover record.</string>
-    <string name="onboarding_cta">Start move-in report</string>
-    <string name="onboarding_skip_demo">Explore sample report</string>
-    <string name="report_kind_move_in">Move-in report</string>
-    <string name="report_kind_move_out">Move-out report</string>
-    <string name="chip_move_in">Move-in</string>
-    <string name="chip_move_out">Move-out</string>
-    <string name="chip_compare">Compare</string>
-    <string name="status_awaiting_landlord">Awaiting landlord approval</string>
-    <string name="status_locked_approved">Approved by both parties · Locked</string>
-    <string name="status_disputed">Dispute note added</string>
-    <string name="status_draft">Draft · Capture in progress</string>
-    <string name="room_status_done">Done</string>
-    <string name="room_status_missing">Missing</string>
-    <string name="room_not_captured">Not captured yet</string>
-    <string name="action_capture_room">Capture room</string>
-    <string name="action_add_damage">Add damage</string>
-    <string name="action_send_counterparty">Send for approval</string>
-    <string name="action_export_pdf">Export PDF report</string>
-    <string name="action_new_property">Add property</string>
-    <string name="action_create_move_out">Start move-out report</string>
-    <string name="compare_header">COMPARE</string>
-    <string name="compare_move_in_photo">Move-in photo</string>
-    <string name="compare_move_out_photo">Move-out photo</string>
-    <string name="compare_existed_badge">Existed at move-in</string>
-    <string name="integrity_footer_note">Each photo\'s SHA-256 fingerprint and server timestamp are written to the report. Both approvals appear on the final PDF page.</string>
-    <string name="settings_account">Account &amp; Backup</string>
-    <string name="settings_retention">Data retention</string>
-    <string name="settings_retention_default">Ask 3 years after move-out</string>
-    <string name="settings_privacy">Privacy &amp; KVKK</string>
-    <string name="settings_export">Export my data</string>
-    <string name="settings_delete">Delete account and records</string>
-    <string name="meters_title">Meters</string>
-    <string name="meters_subtitle">Electric, water, gas</string>
-    <string name="fixtures_title">Fixtures &amp; Keys</string>
-    <string name="damages_title">Damage list</string>
-    <string name="legal_not_advice">This record is not legal advice.</string>
+    <string name="app_name" formatted="false">KiraKanıt</string>
+    <string name="tab_report" formatted="false">Report</string>
+    <string name="tab_rooms" formatted="false">Rooms</string>
+    <string name="tab_compare" formatted="false">Compare</string>
+    <string name="tab_approval" formatted="false">Approval</string>
+    <string name="tab_settings" formatted="false">Settings</string>
+    <string name="onboarding_headline" formatted="false">Record how the home looks. Have the proof ready when you leave.</string>
+    <string name="onboarding_body" formatted="false">Photograph it room by room, let both sides approve, and the report locks.</string>
+    <string name="onboarding_start" formatted="false">Start a move-in report</string>
+    <string name="onboarding_demo" formatted="false">Explore a sample report</string>
+    <string name="legal_boundary" formatted="false">KiraKanıt does not notarise documents or create a legal e-signature. It keeps a dated condition record that a court may weigh as evidence at its discretion.</string>
+    <string name="report_kind_move_in" formatted="false">Move-in report</string>
+    <string name="report_kind_move_out" formatted="false">Move-out report</string>
+    <string name="chip_move_in" formatted="false">Move-in</string>
+    <string name="chip_move_out" formatted="false">Move-out</string>
+    <string name="status_draft" formatted="false">Draft</string>
+    <string name="status_sent" formatted="false">Waiting for approval</string>
+    <string name="status_approved" formatted="false">Approved</string>
+    <string name="status_disputed" formatted="false">Objected</string>
+    <string name="status_locked" formatted="false">Locked</string>
+    <string name="role_tenant" formatted="false">Tenant</string>
+    <string name="role_landlord" formatted="false">Landlord</string>
+    <string name="role_agent" formatted="false">Agent</string>
+    <string name="badge_done" formatted="false">Done</string>
+    <string name="badge_missing" formatted="false">Missing</string>
+    <string name="model_turn" formatted="false">Turn</string>
+    <string name="model_label" formatted="false">3D model of the home</string>
+    <string name="report_progress">%1$s, %2$s of %3$s areas captured</string>
+    <string name="report_menu_item">%1$s, %2$s, version %3$s</string>
+    <string name="report_menu_label">%1$s, switch report</string>
+    <string name="room_not_captured" formatted="false">Not captured yet</string>
+    <string name="room_summary">Photos: %1$s</string>
+    <string name="room_summary_notes">Photos: %1$s, damage notes: %2$s</string>
+    <string name="room_detail_hint" formatted="false">Tap a photo to mark damage on it.</string>
+    <string name="room_living" formatted="false">Living room</string>
+    <string name="room_living_studio" formatted="false">Living area</string>
+    <string name="room_kitchen" formatted="false">Kitchen</string>
+    <string name="room_bath" formatted="false">Bathroom</string>
+    <string name="room_bath_upper" formatted="false">Upstairs bathroom</string>
+    <string name="room_balcony" formatted="false">Balcony</string>
+    <string name="room_terrace" formatted="false">Terrace / balcony</string>
+    <string name="room_hall" formatted="false">Hallway</string>
+    <string name="room_wc" formatted="false">WC</string>
+    <string name="room_meters" formatted="false">Meters</string>
+    <string name="room_bed">Bedroom %1$s</string>
+    <string name="action_new_report" formatted="false">New report</string>
+    <string name="action_delete_report" formatted="false">Delete this report</string>
+    <string name="action_open_room" formatted="false">Open room</string>
+    <string name="action_add_photo" formatted="false">Add a photo</string>
+    <string name="action_capture_room" formatted="false">Capture this room</string>
+    <string name="action_enter_meters" formatted="false">Enter meter readings</string>
+    <string name="action_capture_meters" formatted="false">Photograph the meters</string>
+    <string name="action_read_meter" formatted="false">Read from a photo</string>
+    <string name="action_cancel" formatted="false">Cancel</string>
+    <string name="action_close" formatted="false">Close</string>
+    <string name="action_delete" formatted="false">Delete</string>
+    <string name="action_save" formatted="false">Save</string>
+    <string name="action_add" formatted="false">Add</string>
+    <string name="action_create" formatted="false">Create</string>
+    <string name="action_ok" formatted="false">OK</string>
+    <string name="action_share" formatted="false">Share</string>
+    <string name="action_open_settings" formatted="false">Open Settings</string>
+    <string name="action_mark_damage" formatted="false">Mark damage on the last photo</string>
+    <string name="action_save_damage" formatted="false">Save damage</string>
+    <string name="action_delete_damage" formatted="false">Delete damage note</string>
+    <string name="action_start_move_out" formatted="false">Start a move-out report</string>
+    <string name="action_face_to_face" formatted="false">Approve in person and lock</string>
+    <string name="action_send_link" formatted="false">Send an approval link</string>
+    <string name="action_new_version">Open a draft of version %1$s</string>
+    <string name="action_pdf" formatted="false">Open the PDF report</string>
+    <string name="action_approve_lock" formatted="false">Approve and lock</string>
+    <string name="action_object" formatted="false">Save the objection</string>
+    <string name="action_share_demo" formatted="false">Share the sample approval page</string>
+    <string name="action_create_link" formatted="false">Create link</string>
+    <string name="action_share_link" formatted="false">Share link</string>
+    <string name="action_refresh_status" formatted="false">Refresh status</string>
+    <string name="action_sign_in" formatted="false">Sign in</string>
+    <string name="action_sign_out" formatted="false">Sign out</string>
+    <string name="action_send_code" formatted="false">Send sign-in code</string>
+    <string name="action_resend_code" formatted="false">Resend code</string>
+    <string name="action_verify_code" formatted="false">Verify code</string>
+    <string name="action_change_email" formatted="false">Change email</string>
+    <string name="action_buy">Unlock once for %1$s</string>
+    <string name="action_restore" formatted="false">Restore purchase</string>
+    <string name="action_retry_products" formatted="false">Reload price</string>
+    <string name="action_see_pack" formatted="false">Report Pack</string>
+    <string name="action_share_archive" formatted="false">Share archive</string>
+    <string name="action_delete_account" formatted="false">Delete account and all records</string>
+    <string name="action_delete_local" formatted="false">Delete records on this device</string>
+    <string name="action_use_location" formatted="false">Fill in from my location</string>
+    <string name="action_use_sample" formatted="false">Use the sample text</string>
+    <string name="empty_report_title" formatted="false">No reports yet</string>
+    <string name="empty_report_message" formatted="false">Enter the home\'s details. Its model builds up as you capture the rooms.</string>
+    <string name="empty_rooms_message" formatted="false">Rooms appear here once you create a report.</string>
+    <string name="empty_compare_message" formatted="false">Create a report first to compare move-in and move-out photos.</string>
+    <string name="empty_approval_message" formatted="false">Create a report first to collect approvals.</string>
+    <string name="delete_report_title" formatted="false">Delete this report?</string>
+    <string name="delete_report_message" formatted="false">Its photos and notes are permanently removed from this device.</string>
+    <string name="delete_photo_title" formatted="false">Delete this photo?</string>
+    <string name="delete_photo_message" formatted="false">Damage notes on this photo are deleted too.</string>
+    <string name="alert_storage_title" formatted="false">Storage problem</string>
+    <string name="error_title" formatted="false">That didn\'t work</string>
+    <string name="add_room_title" formatted="false">Add a room</string>
+    <string name="add_room_subtitle" formatted="false">Pantry, study, storage</string>
+    <string name="add_room_placeholder" formatted="false">Room name</string>
+    <string name="details_title" formatted="false">Handover and deposit</string>
+    <string name="details_subtitle">Keys and cards: %1$s, paint, systems</string>
+    <string name="damages_and_meters_title" formatted="false">Damage and meters</string>
+    <string name="damages_and_meters_subtitle">Damage notes: %1$s, meters entered: %2$s of 3</string>
+    <string name="compare_title">%1$s: what changed?</string>
+    <string name="compare_moment">%1$s, %2$s</string>
+    <string name="compare_no_date" formatted="false">no date</string>
+    <string name="compare_slider" formatted="false">Move between move-in and move-out</string>
+    <string name="compare_no_move_out" formatted="false">There is no move-out report yet. When you start one, the move-in photos guide the camera.</string>
+    <string name="compare_no_damage" formatted="false">No damage notes in this room.</string>
+    <string name="compare_known" formatted="false">There at move-in</string>
+    <string name="compare_new" formatted="false">New</string>
+    <string name="compare_photos" formatted="false">Photos</string>
+    <string name="compare_no_move_in_photo" formatted="false">This angle was not captured at move-in.</string>
+    <string name="compare_no_move_out_photo" formatted="false">This angle is not captured at move-out yet.</string>
+    <string name="photo_fingerprint">Fingerprint %1$s</string>
+    <string name="photo_missing" formatted="false">Photo file not found</string>
+    <string name="photo_of">Photo: %1$s</string>
+    <string name="photo_mark_hint" formatted="false">Tap to mark damage</string>
+    <string name="photo_delete">Delete photo: %1$s</string>
+    <string name="approval_title_open" formatted="false">Close the roof together</string>
+    <string name="approval_subtitle_open" formatted="false">Once both approvals are in, the report locks and cannot change.</string>
+    <string name="approval_title_locked" formatted="false">The roof is on</string>
+    <string name="approval_subtitle_locked" formatted="false">The report is locked. Any change opens a new version.</string>
+    <string name="party_other" formatted="false">Other party</string>
+    <string name="party_row">%1$s %2$s</string>
+    <string name="pdf_title" formatted="false">PDF report</string>
+    <string name="pdf_subtitle" formatted="false">Photos, fingerprints and approvals in one document. The document is in Turkish.</string>
+    <string name="pdf_preview" formatted="false">PDF preview</string>
+    <string name="pdf_working" formatted="false">Preparing the PDF</string>
+    <string name="handover_title" formatted="false">Move-out and key handover</string>
+    <string name="handover_footer" formatted="false">Under Turkish law (TBK 335) the landlord must promptly tell the tenant in writing about any defects found. This text is printed in the Turkish PDF.</string>
+    <string name="fingerprint_title" formatted="false">Report fingerprint</string>
+    <string name="integrity_footer_note" formatted="false">Every photo\'s SHA-256 fingerprint is written into the report. If a photo changes, its fingerprint no longer matches.</string>
+    <string name="history_title" formatted="false">Approval history</string>
+    <string name="history_row">%1$s: %2$s</string>
+    <string name="history_local" formatted="false">On this device, in person</string>
+    <string name="history_remote">By link, %1$s, IP %2$s</string>
+    <string name="face_to_face_title" formatted="false">In-person approval</string>
+    <string name="face_to_face_confirm" formatted="false">I have read the report and approve it</string>
+    <string name="status_prepared" formatted="false">Prepared it</string>
+    <string name="objection_who" formatted="false">Who objects</string>
+    <string name="face_to_face_footer" formatted="false">Each person takes the phone, reviews the report and turns on their own approval.</string>
+    <string name="field_party_name" formatted="false">Full name</string>
+    <string name="objection_title" formatted="false">Do you object?</string>
+    <string name="objection_placeholder" formatted="false">What do you disagree with?</string>
+    <string name="objection_footer" formatted="false">The objection is added to the report and the report stays unlocked.</string>
+    <string name="share_link_title" formatted="false">Approval link</string>
+    <string name="share_link_footer" formatted="false">The other party approves with a code sent to their email, no app needed. Sending the link counts as your own approval. Photos are uploaded to the server at this step.</string>
+    <string name="share_demo_footer" formatted="false">The sample report is not uploaded. This page shows what the other party would see.</string>
+    <string name="share_recipient_title" formatted="false">Who will approve?</string>
+    <string name="field_recipient_email" formatted="false">Other party\'s email</string>
+    <string name="share_sign_in_title" formatted="false">Sign in first</string>
+    <string name="share_sign_in_footer" formatted="false">Sending a link needs an account. In-person approval works without one.</string>
+    <string name="share_status_title" formatted="false">Other party\'s answer</string>
+    <string name="share_working" formatted="false">Uploading photos</string>
+    <string name="share_link_ready" formatted="false">The link is ready.</string>
+    <string name="share_status_now">Status: %1$s</string>
+    <string name="share_status_outdated" formatted="false">The other party approved an earlier state that you changed later. The state on this device is not approved: open a new version and send that.</string>
+    <string name="share_message">KiraKanıt %1$s: %2$s. Review and approve the report here: %4$s (fingerprint %3$s)</string>
+    <string name="paywall_title" formatted="false">Build the whole home</string>
+    <string name="paywall_subtitle" formatted="false">The first two rooms are free. The Report Pack is a one-time purchase, not a subscription.</string>
+    <string name="paywall_rooms" formatted="false">Unlimited rooms and reports</string>
+    <string name="paywall_pdf" formatted="false">PDF report with fingerprints</string>
+    <string name="paywall_approval" formatted="false">Approval by link</string>
+    <string name="paywall_compare" formatted="false">Move-in and move-out comparison</string>
+    <string name="paywall_active" formatted="false">Report Pack unlocked</string>
+    <string name="purchase_unavailable" formatted="false">The price could not be loaded. Check your connection and try again.</string>
+    <string name="purchase_done" formatted="false">Purchase complete. Everything is unlocked.</string>
+    <string name="purchase_failed" formatted="false">The purchase did not go through. Try again.</string>
+    <string name="purchase_pending" formatted="false">The purchase is waiting for approval.</string>
+    <string name="purchase_restored" formatted="false">Your purchase was restored.</string>
+    <string name="purchase_none_found" formatted="false">No purchase was found for this account.</string>
+    <string name="purchase_restore_failed" formatted="false">The purchase could not be restored. Check your connection.</string>
+    <string name="link_privacy" formatted="false">Privacy policy</string>
+    <string name="link_terms" formatted="false">Terms of use</string>
+    <string name="link_support" formatted="false">Support</string>
+    <string name="settings_account" formatted="false">Account</string>
+    <string name="settings_account_footer" formatted="false">The app works without an account. You only need one for approval links and server backup.</string>
+    <string name="account_signed_in" formatted="false">Signed in</string>
+    <string name="account_apple_relay" formatted="false">Apple private relay</string>
+    <string name="account_pending" formatted="false">Pending uploads</string>
+    <string name="account_wifi_only" formatted="false">Upload on Wi-Fi only</string>
+    <string name="field_email" formatted="false">Email</string>
+    <string name="field_code" formatted="false">6-digit code</string>
+    <string name="sign_out_title" formatted="false">Sign out?</string>
+    <string name="sign_out_message" formatted="false">Reports and photos on this device are deleted. Export your data first if you want to keep them.</string>
+    <string name="delete_account_title" formatted="false">Delete your account?</string>
+    <string name="delete_account_message" formatted="false">Your account and all reports on the server and this device are permanently deleted.</string>
+    <string name="delete_local_title" formatted="false">Delete the records?</string>
+    <string name="delete_local_message" formatted="false">All reports and photos on this device are permanently deleted.</string>
+    <string name="settings_purchase" formatted="false">Purchase</string>
+    <string name="settings_data" formatted="false">My data</string>
+    <string name="settings_data_footer" formatted="false">When the time is up, the app asks before deleting anything. Export puts all reports and photos in one zip file.</string>
+    <string name="settings_retention" formatted="false">Keep after move-out</string>
+    <string name="settings_export" formatted="false">Export my data</string>
+    <string name="export_working" formatted="false">Preparing the archive</string>
+    <string name="retention_years">Years: %1$s</string>
+    <string name="retention_never" formatted="false">Indefinitely</string>
+    <string name="retention_ask_title" formatted="false">Delete an old report?</string>
+    <string name="retention_ask_message">The retention period you chose for %1$s is over (years: %2$s). Deleting removes the move-in and move-out reports together.</string>
+    <string name="retention_keep" formatted="false">Keep</string>
+    <string name="settings_about" formatted="false">About</string>
+    <string name="settings_version" formatted="false">Version</string>
+    <string name="new_report_title" formatted="false">New move-in report</string>
+    <string name="section_home" formatted="false">Home</string>
+    <string name="field_home_name" formatted="false">Short name (e.g. Kadıköy flat)</string>
+    <string name="field_home_type" formatted="false">Home type</string>
+    <string name="field_furnished" formatted="false">Furnished</string>
+    <string name="field_city" formatted="false">District and city</string>
+    <string name="field_address" formatted="false">Street address</string>
+    <string name="field_unit" formatted="false">Floor and flat number</string>
+    <string name="home_duplex" formatted="false">Duplex</string>
+    <string name="section_parties" formatted="false">People</string>
+    <string name="section_parties_footer" formatted="false">Anyone you leave blank is not added to the report.</string>
+    <string name="field_role_name">%1$s name</string>
+    <string name="field_role_email">%1$s email</string>
+    <string name="section_paint" formatted="false">Paint</string>
+    <string name="section_paint_footer" formatted="false">Under Turkish law (TBK 334) the tenant does not pay for normal wear.</string>
+    <string name="field_paint" formatted="false">Paint condition</string>
+    <string name="field_paint_note" formatted="false">Paint note</string>
+    <string name="paint_fresh" formatted="false">Freshly painted</string>
+    <string name="paint_clean" formatted="false">Clean (light marks)</string>
+    <string name="paint_none" formatted="false">Not repainted</string>
+    <string name="paint_tenant" formatted="false">Tenant will paint</string>
+    <string name="section_keys" formatted="false">Keys and cards</string>
+    <string name="field_door_keys">Flat keys: %1$s</string>
+    <string name="field_building_tags">Building tags: %1$s</string>
+    <string name="field_remotes">Garage remotes: %1$s</string>
+    <string name="field_mailbox_keys">Mailbox keys: %1$s</string>
+    <string name="field_site_cards">Estate cards: %1$s</string>
+    <string name="field_lock_changed" formatted="false">Lock was changed</string>
+    <string name="section_deposit" formatted="false">Deposit and dues</string>
+    <string name="section_deposit_footer" formatted="false">For homes in Türkiye the deposit cannot exceed three months\' rent (TBK 342).</string>
+    <string name="field_deposit" formatted="false">Deposit amount</string>
+    <string name="field_currency" formatted="false">Currency</string>
+    <string name="currency_gold" formatted="false">Gram gold</string>
+    <string name="field_payment" formatted="false">Payment method</string>
+    <string name="pay_transfer" formatted="false">Bank transfer</string>
+    <string name="pay_deposit" formatted="false">Term deposit account (TBK 342)</string>
+    <string name="pay_cash" formatted="false">Cash</string>
+    <string name="field_refund_note" formatted="false">Refund note</string>
+    <string name="field_dues_cleared" formatted="false">No unpaid building dues</string>
+    <string name="field_dues_note" formatted="false">Dues note</string>
+    <string name="section_systems" formatted="false">Systems</string>
+    <string name="field_boiler" formatted="false">Boiler</string>
+    <string name="field_damp" formatted="false">Damp and mould</string>
+    <string name="field_windows" formatted="false">Windows</string>
+    <string name="field_plumbing" formatted="false">Plumbing</string>
+    <string name="system_works" formatted="false">Works</string>
+    <string name="system_faulty" formatted="false">Faulty, needs service</string>
+    <string name="system_absent" formatted="false">None</string>
+    <string name="fixtures_title" formatted="false">Fixtures</string>
+    <string name="field_fixture" formatted="false">Fixture name</string>
+    <string name="field_returned_at" formatted="false">Key return date</string>
+    <string name="field_received_by" formatted="false">Received by</string>
+    <string name="field_statement" formatted="false">Move-out statement</string>
+    <string name="locked_notice">This report is locked. To change it, open a draft of version %1$s from Approval.</string>
+    <string name="meters_title" formatted="false">Meters</string>
+    <string name="meters_subtitle" formatted="false">Electricity, water, gas</string>
+    <string name="meters_footer" formatted="false">The photo is kept as evidence. Check the reading against the meter.</string>
+    <string name="meter_electric" formatted="false">Electricity</string>
+    <string name="meter_water" formatted="false">Water</string>
+    <string name="meter_gas" formatted="false">Gas</string>
+    <string name="meter_value">%1$s meter, %2$s</string>
+    <string name="meter_reading" formatted="false">Reading</string>
+    <string name="meter_check" formatted="false">Check this reading against the meter.</string>
+    <string name="meter_not_read" formatted="false">The number could not be read. Enter it by hand.</string>
+    <string name="field_subscriber" formatted="false">Subscriber number</string>
+    <string name="damages_title" formatted="false">Damage notes</string>
+    <string name="damages_empty" formatted="false">No damage notes. Tap a room\'s photo to add one.</string>
+    <string name="damage_row">%1$s, %2$s</string>
+    <string name="damage_title" formatted="false">Mark damage</string>
+    <string name="damage_edit_title" formatted="false">Edit damage note</string>
+    <string name="damage_hint" formatted="false">Drag the circle onto the damage.</string>
+    <string name="damage_area" formatted="false">Damage area</string>
+    <string name="damage_size" formatted="false">Circle size</string>
+    <string name="damage_position">Across %1$s percent, down %2$s percent</string>
+    <string name="damage_move_left" formatted="false">Move left</string>
+    <string name="damage_move_right" formatted="false">Move right</string>
+    <string name="damage_move_up" formatted="false">Move up</string>
+    <string name="damage_move_down" formatted="false">Move down</string>
+    <string name="damage_note_title" formatted="false">Note</string>
+    <string name="damage_note_placeholder" formatted="false">What do you see? (e.g. Loose door handle)</string>
+    <string name="damage_kind" formatted="false">Type of damage</string>
+    <string name="damage_known" formatted="false">There at move-in</string>
+    <string name="severity_scratch" formatted="false">Scratch</string>
+    <string name="severity_broken" formatted="false">Broken</string>
+    <string name="severity_stain" formatted="false">Stain</string>
+    <string name="severity_missing" formatted="false">Missing</string>
+    <string name="severity_not_working" formatted="false">Not working</string>
+    <string name="capture_step">%1$s, %2$s of %3$s</string>
+    <string name="capture_shutter" formatted="false">Take photo</string>
+    <string name="capture_library" formatted="false">Library</string>
+    <string name="capture_video" formatted="false">Video</string>
+    <string name="ghost_show" formatted="false">Show move-in photo</string>
+    <string name="ghost_hide" formatted="false">Hide move-in photo</string>
+    <string name="step_wide" formatted="false">Wide view</string>
+    <string name="step_wide_hint" formatted="false">Stand in the doorway and fit in the whole room.</string>
+    <string name="step_walls" formatted="false">Walls</string>
+    <string name="step_walls_hint" formatted="false">Show the paint, scratches and holes.</string>
+    <string name="step_floor" formatted="false">Floor</string>
+    <string name="step_floor_hint" formatted="false">Capture the floor and skirting boards.</string>
+    <string name="step_ceiling" formatted="false">Ceiling</string>
+    <string name="step_ceiling_hint" formatted="false">Look for damp, cracks and light fittings.</string>
+    <string name="step_doors" formatted="false">Doors and windows</string>
+    <string name="step_doors_hint" formatted="false">Capture the handles, glass and locks.</string>
+    <string name="step_appliances" formatted="false">Appliances and fixtures</string>
+    <string name="step_appliances_hint" formatted="false">Capture the hob, boiler, cupboards and sockets.</string>
+    <string name="camera_denied_title" formatted="false">Camera access is off</string>
+    <string name="camera_denied_message" formatted="false">Allow access in Settings to take photos, or choose one from the library.</string>
+    <string name="location_unavailable" formatted="false">Your location is unavailable. You can type the district.</string>
+    <string name="error_store_recovered">The reports file could not be read. The original was backed up on this device: %1$s</string>
+    <string name="error_store_not_saved" formatted="false">Your last change was not saved. Free up space on the device and try again.</string>
+    <string name="error_not_signed_in" formatted="false">Sign in first to send a link.</string>
+    <string name="error_missing_file" formatted="false">The photo file was not found on this device.</string>
+    <string name="error_demo_share" formatted="false">The sample report cannot be sent. Add your own home first.</string>
+    <string name="error_incomplete_uploads">Files not uploaded: %1$s. Check your connection and try again.</string>
+    <string name="error_session_expired" formatted="false">Your session has ended. Sign in again.</string>
+    <string name="error_server">The server could not complete the request (%1$s). Try again shortly.</string>
+    <string name="error_email_invalid" formatted="false">Enter a valid email.</string>
+    <string name="error_code_required" formatted="false">Enter your email and the 6-digit code.</string>
+    <string name="error_account_delete">The account could not be deleted: %1$s</string>
+    <string name="error_apple" formatted="false">Sign in with Apple did not finish. Try again or use an email code.</string>
+    <string name="error_export" formatted="false">The archive could not be created. Free up space on the device and try again.</string>
+    <string name="error_no_camera" formatted="false">This device has no camera. Choose a photo from the library.</string>
+    <string name="error_photo_load" formatted="false">The photo could not be opened. Choose another one.</string>
+    <string name="error_photo_save" formatted="false">The photo was not saved. Free up space on the device and try again.</string>
+    <string name="error_photo_take" formatted="false">The photo could not be taken. Try again.</string>
+    <string name="auth_code_sent" formatted="false">We emailed you a code. It is valid for 10 minutes.</string>
+    <string name="auth_signed_in">Signed in: %1$s</string>
+    <string name="auth_signed_in_apple" formatted="false">Signed in with Apple.</string>
+    <string name="auth_signed_out" formatted="false">Signed out.</string>
+    <string name="auth_account_deleted" formatted="false">Your account and its server records were deleted.</string>
 </resources>

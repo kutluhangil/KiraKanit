@@ -1,174 +1,189 @@
 import KiraKanitCore
 import SwiftUI
 
-public enum AppTab: String, CaseIterable, Identifiable {
-    case report
-    case rooms
-    case compare
-    case settings
+enum AppTab: String, CaseIterable, Identifiable {
+    case report, rooms, compare, approval, settings
 
-    public var id: String { rawValue }
+    /// The phone bar holds four tabs; settings open from the report header.
+    static let bar: [AppTab] = [.report, .rooms, .compare, .approval]
 
-    public var title: String {
+    var id: String { rawValue }
+
+    var title: String {
         switch self {
-        case .report: return "Tutanak"
-        case .rooms: return "Odalar"
-        case .compare: return "Karşılaştır"
-        case .settings: return "Ayarlar"
+        case .report: L.tabReport
+        case .rooms: L.tabRooms
+        case .compare: L.tabCompare
+        case .approval: L.tabApproval
+        case .settings: L.tabSettings
         }
     }
 
-    public var systemImage: String {
+    var systemImage: String {
         switch self {
-        case .report: return "doc.text"
-        case .rooms: return "house"
-        case .compare: return "camera.viewfinder"
-        case .settings: return "gearshape"
+        case .report: "cube"
+        case .rooms: "square.grid.2x2"
+        case .compare: "arrow.left.arrow.right"
+        case .approval: "house"
+        case .settings: "gearshape"
         }
     }
 }
 
-public struct RootView: View {
+struct RootView: View {
     @Bindable var store: KiraKanitStore
-    var purchaseManager: PurchaseManager
-    var authManager: CloudAuthManager
-    var uploadQueue: UploadQueueManager
+    private let services: AppServices
+
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.colorScheme) private var scheme
-    @SceneStorage("selectedTab") private var selectedTabRaw: String = AppTab.report.rawValue
+    @AppStorage("retentionYears") private var retentionYears = 3
+    @AppStorage("retentionAskAfter") private var retentionAskAfter = 0.0
+    @SceneStorage("selectedTab") private var tab: AppTab = .report
+    @State private var flow: RoomFlow
+    @State private var expiredReport: InspectionReport?
 
-    public init(
-        store: KiraKanitStore,
-        purchaseManager: PurchaseManager = PurchaseManager(),
-        authManager: CloudAuthManager = CloudAuthManager(),
-        uploadQueue: UploadQueueManager = UploadQueueManager()
-    ) {
-        self.store = store
-        self.purchaseManager = purchaseManager
-        self.authManager = authManager
-        self.uploadQueue = uploadQueue
+    init(services: AppServices) {
+        self.services = services
+        store = services.store
+        _flow = State(initialValue: RoomFlow(services: services))
     }
 
-    private var selectedTab: Binding<AppTab> {
-        Binding(
-            get: { AppTab(rawValue: selectedTabRaw) ?? .report },
-            set: { selectedTabRaw = $0.rawValue }
-        )
-    }
-
-    public var body: some View {
+    var body: some View {
         Group {
             if !store.hasCompletedOnboarding {
-                OnboardingView(store: store)
+                OnboardingView(store: store, flow: flow)
             } else if horizontalSizeClass == .regular {
-                // iPhone Duo inner screen & iPad: 3-column adaptive layout
-                NavigationSplitView {
-                    List(AppTab.allCases, selection: Binding<AppTab?>(
-                        get: { selectedTab.wrappedValue },
-                        set: { if let v = $0 { selectedTab.wrappedValue = v } }
-                    )) { tab in
-                        Label(tab.title, systemImage: tab.systemImage)
-                            .tag(tab)
-                    }
-                    .navigationTitle("KiraKanıt")
-                } content: {
-                    centerColumn(for: selectedTab.wrappedValue)
-                } detail: {
-                    detailColumn(for: selectedTab.wrappedValue)
-                }
-                .navigationSplitViewStyle(.balanced)
+                wideLayout
             } else {
-                // Compact iPhone / iPhone Duo outer screen: native Liquid Glass TabView
-                TabView(selection: selectedTab) {
-                    Tab(AppTab.report.title, systemImage: AppTab.report.systemImage, value: AppTab.report) {
-                        NavigationStack {
-                            ReportOverviewView(
-                                store: store,
-                                purchaseManager: purchaseManager,
-                                authManager: authManager,
-                                uploadQueue: uploadQueue,
-                                onSelectRoom: { room in
-                                    store.selectedRoomId = room.id
-                                }
-                            )
-                        }
-                    }
-                    Tab(AppTab.rooms.title, systemImage: AppTab.rooms.systemImage, value: AppTab.rooms) {
-                        NavigationStack {
-                            RoomsDirectoryView(
-                                store: store,
-                                purchaseManager: purchaseManager,
-                                authManager: authManager,
-                                uploadQueue: uploadQueue
-                            )
-                        }
-                    }
-                    Tab(AppTab.compare.title, systemImage: AppTab.compare.systemImage, value: AppTab.compare) {
-                        NavigationStack {
-                            ComparisonPaneView(store: store, purchaseManager: purchaseManager)
-                        }
-                    }
-                    Tab(AppTab.settings.title, systemImage: AppTab.settings.systemImage, value: AppTab.settings) {
-                        NavigationStack {
-                            SettingsView(
-                                store: store,
-                                purchaseManager: purchaseManager,
-                                authManager: authManager,
-                                uploadQueue: uploadQueue
-                            )
-                        }
-                    }
-                }
-                .tint(KiraKanitTokens.Colors.primary(for: scheme))
+                phoneLayout
             }
         }
-        .alert("Kayıt kurtarma uyarısı", isPresented: Binding(
-            get: { store.recoveryErrorMessage != nil },
-            set: { if !$0 { store.recoveryErrorMessage = nil } }
-        )) {
-            Button("Tamam", role: .cancel) { store.recoveryErrorMessage = nil }
-        } message: {
-            Text(store.recoveryErrorMessage ?? "")
+        .background { presenters }
+        .task {
+            guard Date().timeIntervalSince1970 >= retentionAskAfter else { return }
+            expiredReport = store.reportsPastRetention(years: retentionYears).first
         }
     }
 
-    @ViewBuilder
-    private func centerColumn(for tab: AppTab) -> some View {
-        switch tab {
-        case .report:
-            ReportOverviewView(
-                store: store,
-                purchaseManager: purchaseManager,
-                authManager: authManager,
-                uploadQueue: uploadQueue,
-                onSelectRoom: { room in
-                    store.selectedRoomId = room.id
+    /// Kept beside the screens, not around them: an outer alert would silence the alerts of the screens inside.
+    private var presenters: some View {
+        Color.clear
+            .modifier(RoomFlowPresenter(services: services, flow: flow))
+            .alert(L.alertStorageTitle, isPresented: Binding(
+                get: { store.recoveryErrorMessage != nil },
+                set: { if !$0 { store.recoveryErrorMessage = nil } }
+            )) {
+                Button(L.actionOk, role: .cancel) {}
+            } message: {
+                Text(store.recoveryErrorMessage ?? "")
+            }
+            .alert(L.retentionAskTitle, isPresented: Binding(
+                get: { expiredReport != nil },
+                set: { if !$0 { expiredReport = nil } }
+            ), presenting: expiredReport) { report in
+                Button(L.retentionKeep, role: .cancel) {
+                    retentionAskAfter = Date().addingTimeInterval(180 * 86_400).timeIntervalSince1970
                 }
-            )
-        case .rooms, .compare:
-            RoomsDirectoryView(
-                store: store,
-                purchaseManager: purchaseManager,
-                authManager: authManager,
-                uploadQueue: uploadQueue
-            )
-        case .settings:
-            SettingsView(
-                store: store,
-                purchaseManager: purchaseManager,
-                authManager: authManager,
-                uploadQueue: uploadQueue
-            )
+                Button(L.actionDelete, role: .destructive) {
+                    services.uploads.removeJobs(forReportId: report.id)
+                    store.deleteReportPair(moveOutId: report.id)
+                }
+            } message: { report in
+                Text(L.retentionAskMessage(report.propertyLabel, retentionYears))
+            }
+    }
+
+    private var phoneLayout: some View {
+        screen(for: tab == .settings ? .report : tab)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                MaketTabBar(selection: $tab)
+            }
+    }
+
+    private var wideLayout: some View {
+        NavigationSplitView {
+            List(AppTab.allCases, selection: Binding<AppTab?>(
+                get: { tab },
+                set: { if let value = $0 { tab = value } }
+            )) { item in
+                Label(item.title, systemImage: item.systemImage)
+                    .font(KiraFont.headline)
+                    .tag(item)
+            }
+            .scrollContentBackground(.hidden)
+            .background(KK.surface)
+            .navigationTitle(L.appName)
+            .navigationSplitViewColumnWidth(min: 200, ideal: 230)
+        } detail: {
+            if tab == .settings {
+                NavigationStack { SettingsView(services: services) }
+            } else {
+                screen(for: tab)
+            }
         }
+        .tint(KK.primary)
     }
 
     @ViewBuilder
-    private func detailColumn(for tab: AppTab) -> some View {
+    private func screen(for tab: AppTab) -> some View {
         switch tab {
-        case .report, .compare, .rooms:
-            ComparisonPaneView(store: store, purchaseManager: purchaseManager)
-        case .settings:
-            PrivacyLegalSummaryPane()
+        case .report, .settings:
+            ReportOverviewView(
+                services: services,
+                flow: flow,
+                onOpenSettings: horizontalSizeClass == .regular ? nil : { flow.sheet = .settings }
+            )
+        case .rooms:
+            RoomsView(services: services, flow: flow)
+        case .compare:
+            ComparisonView(services: services, flow: flow)
+        case .approval:
+            ApprovalView(services: services, flow: flow)
         }
+    }
+}
+
+private struct MaketTabBar: View {
+    @Binding var selection: AppTab
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var namespace
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(AppTab.bar) { tab in
+                let isSelected = tab == selection || (tab == .report && selection == .settings)
+                Button {
+                    withAnimation(.kira(reduceMotion: reduceMotion)) { selection = tab }
+                } label: {
+                    VStack(spacing: 2) {
+                        Image(systemName: tab.systemImage).font(.system(size: 18, weight: .semibold))
+                        Text(tab.title)
+                            .font(KiraFont.micro)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                    .foregroundStyle(isSelected ? KK.onPrimary : KK.muted)
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .background {
+                        if isSelected {
+                            RoundedRectangle(cornerRadius: KiraKanitTokens.Radius.control)
+                                .fill(KK.primary)
+                                .matchedGeometryEffect(id: "selection", in: namespace)
+                        }
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .padding(5)
+        .background(KK.surface, in: .rect(cornerRadius: KiraKanitTokens.Radius.bar))
+        .shadow(color: KiraKanitTokens.Model.ink.opacity(0.18), radius: 12, y: 8)
+        .padding(.horizontal, KiraKanitTokens.Spacing.md)
+        .padding(.top, KiraKanitTokens.Spacing.xs)
+        .sensoryFeedback(.selection, trigger: selection)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isTabBar)
     }
 }

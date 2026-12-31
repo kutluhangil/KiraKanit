@@ -2,16 +2,11 @@ package dev.kutluhangil.kirakanit.data
 
 object KiraKanitProducts {
     const val REPORT_PACK = "dev.kutluhangil.kirakanit.report_pack"
-    const val AGENT_MONTHLY = "dev.kutluhangil.kirakanit.agent_monthly"
 }
 
-data class EntitlementState(
-    val unlockedReportPack: Boolean = false,
-    val activeAgentSubscription: Boolean = false
-) {
-    fun canExportOrShare(isDemoReport: Boolean): Boolean =
-        isDemoReport || unlockedReportPack || activeAgentSubscription
+data class EntitlementState(val unlockedReportPack: Boolean = false) {
+    fun canExportOrShare(isDemoReport: Boolean): Boolean = isDemoReport || unlockedReportPack
 
-    fun isFreeRoomCaptureAllowed(currentCompletedRooms: Int): Boolean =
-        unlockedReportPack || activeAgentSubscription || currentCompletedRooms < 2
+    /** Two rooms are free in every report. */
+    fun isFreeRoomCaptureAllowed(currentCompletedRooms: Int): Boolean = unlockedReportPack || currentCompletedRooms < 2
 }

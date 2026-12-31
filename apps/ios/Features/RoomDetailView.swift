@@ -1,285 +1,195 @@
 import KiraKanitCore
 import SwiftUI
 
-public struct RoomDetailView: View {
-    @Bindable var store: KiraKanitStore
+struct RoomDetailView: View {
+    let services: AppServices
+    let flow: RoomFlow
     let reportId: String
     let roomId: String
-    var uploadQueue: UploadQueueManager?
-    var onStartCapture: () -> Void
-    var onAnnotateMedia: (MediaRecord) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var scheme
-    @State private var editingDamage: DamageRecord?
-    @State private var editNote = ""
-    @State private var editSeverity: DamageSeverity = .scratch
-    @State private var editExisted = false
+    @State private var editedDamage: DamageRecord?
+    @State private var mediaToDelete: MediaRecord?
 
-    public init(
-        store: KiraKanitStore,
-        reportId: String,
-        roomId: String,
-        uploadQueue: UploadQueueManager? = nil,
-        onStartCapture: @escaping () -> Void,
-        onAnnotateMedia: @escaping (MediaRecord) -> Void
-    ) {
+    private var store: KiraKanitStore { services.store }
+    private var report: InspectionReport? { store.reports.first { $0.id == reportId } }
+    private var room: RoomRecord? { report?.rooms.first { $0.id == roomId } }
+    private var isLocked: Bool { report?.status == .locked }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                if let room {
+                    VStack(alignment: .leading, spacing: KiraKanitTokens.Spacing.lg) {
+                        HStack(spacing: KiraKanitTokens.Spacing.md) {
+                            RoomModelView(name: room.name, isCompleted: room.isCompleted).frame(width: 128, height: 100)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(room.summary).font(KiraFont.headline)
+                                Text(isLocked ? L.lockedNotice((report?.version ?? 1) + 1) : L.roomDetailHint)
+                                    .font(KiraFont.caption)
+                                    .foregroundStyle(KK.muted)
+                            }
+                        }
+                        .maketCard(padding: 16)
+                        if !isLocked {
+                            Button {
+                                flow.next = .capture(room)
+                                dismiss()
+                            } label: {
+                                Label(room.isCompleted ? L.actionAddPhoto : L.actionCaptureRoom, systemImage: "camera.fill")
+                            }
+                            .buttonStyle(.maket())
+                        }
+                        photos(room)
+                        damages(room)
+                    }
+                    .padding(KiraKanitTokens.Spacing.lg)
+                }
+            }
+            .maketScreen()
+            .navigationTitle(room.map { RoomLabel.text($0.name) } ?? "")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(L.actionClose) { dismiss() } }
+            }
+            .sheet(item: $editedDamage) { damage in
+                DamageEditor(store: store, reportId: reportId, roomId: roomId, damage: damage)
+            }
+            .alert(L.deletePhotoTitle, isPresented: Binding(
+                get: { mediaToDelete != nil },
+                set: { if !$0 { mediaToDelete = nil } }
+            ), presenting: mediaToDelete) { media in
+                Button(L.actionCancel, role: .cancel) {}
+                Button(L.actionDelete, role: .destructive) {
+                    services.uploads.removeJobs(forMediaId: media.id)
+                    store.deleteMedia(reportId: reportId, roomId: roomId, mediaId: media.id)
+                }
+            } message: { _ in
+                Text(L.deletePhotoMessage)
+            }
+        }
+    }
+
+    private func photos(_ room: RoomRecord) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 14)], spacing: 14) {
+            ForEach(room.media) { media in
+                let title = CaptureStep.title(for: media.stepKey)
+                VStack(alignment: .leading, spacing: 6) {
+                    Button {
+                        flow.next = .sheet(.annotate(roomId: room.id, media))
+                        dismiss()
+                    } label: {
+                        MediaPicture(store: store, media: media, room: room)
+                            .aspectRatio(4 / 3, contentMode: .fit)
+                            .clipShape(.rect(cornerRadius: KiraKanitTokens.Radius.control))
+                    }
+                    .buttonStyle(PressableStyle())
+                    .disabled(isLocked || media.kind == "video")
+                    .accessibilityLabel(L.photoOf(title))
+                    .accessibilityHint(L.photoMarkHint)
+                    HStack {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(title).font(KiraFont.caption)
+                            Text(String(media.sha256.prefix(10))).font(KiraFont.hash).foregroundStyle(KK.muted)
+                        }
+                        Spacer(minLength: 0)
+                        if !isLocked {
+                            Button { mediaToDelete = media } label: {
+                                Image(systemName: "trash").frame(width: 44, height: 44).contentShape(.rect)
+                            }
+                            .foregroundStyle(KK.pendingText)
+                            .accessibilityLabel(L.photoDelete(title))
+                        }
+                    }
+                    .padding(.leading, 4)
+                }
+                .padding(8)
+                .background(KK.surface, in: .rect(cornerRadius: KiraKanitTokens.Radius.bar))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func damages(_ room: RoomRecord) -> some View {
+        Text(L.damagesTitle).font(KiraFont.section)
+        if room.damages.isEmpty {
+            Text(L.damagesEmpty).font(KiraFont.callout).foregroundStyle(KK.onBgMuted)
+        }
+        ForEach(room.damages) { damage in
+            Button { editedDamage = damage } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(damage.note).font(KiraFont.headline)
+                        Text(damage.severity.label).font(KiraFont.caption).foregroundStyle(KK.muted)
+                    }
+                    .multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                    if damage.existedAtMoveIn { Badge(text: L.compareKnown, tone: .done) }
+                }
+                .foregroundStyle(KK.ink)
+                .maketCard(padding: 16)
+            }
+            .buttonStyle(PressableStyle())
+            .disabled(isLocked)
+        }
+    }
+}
+
+private struct DamageEditor: View {
+    let store: KiraKanitStore
+    let reportId: String
+    let roomId: String
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var damage: DamageRecord
+
+    init(store: KiraKanitStore, reportId: String, roomId: String, damage: DamageRecord) {
         self.store = store
         self.reportId = reportId
         self.roomId = roomId
-        self.uploadQueue = uploadQueue
-        self.onStartCapture = onStartCapture
-        self.onAnnotateMedia = onAnnotateMedia
+        _damage = State(initialValue: damage)
     }
 
-    private var report: InspectionReport? {
-        store.reports.first(where: { $0.id == reportId })
-    }
-
-    private var room: RoomRecord? {
-        report?.rooms.first(where: { $0.id == roomId })
-    }
-
-    private var isLocked: Bool {
-        report?.status == .locked
-    }
-
-    public var body: some View {
+    var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: KiraKanitTokens.Spacing.lg) {
-                    if let room {
-                        headerCard(room: room)
-                        mediaGridSection(room: room)
-                        damagesSection(room: room)
+            Form {
+                MaketSection(title: L.damageNoteTitle) {
+                    TextField(L.damageNotePlaceholder, text: $damage.note, axis: .vertical).lineLimit(2...5)
+                    Picker(L.damageKind, selection: $damage.severity) {
+                        ForEach(DamageSeverity.allCases, id: \.self) { Text($0.label).tag($0) }
                     }
+                    Toggle(L.damageKnown, isOn: $damage.existedAtMoveIn)
                 }
-                .padding(KiraKanitTokens.Spacing.lg)
+                Section {
+                    Button(L.actionDeleteDamage, role: .destructive) {
+                        store.deleteDamage(reportId: reportId, roomId: roomId, damageId: damage.id)
+                        dismiss()
+                    }
+                    .buttonStyle(.maket(.danger))
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
             }
-            .background(KiraKanitTokens.Colors.bg(for: scheme).ignoresSafeArea())
-            .navigationTitle(room?.name ?? "Oda Detayı")
+            .maketForm()
+            .navigationTitle(L.damageEditTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Kapat") { dismiss() }
-                }
-                if !isLocked {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button {
-                            onStartCapture()
-                            dismiss()
-                        } label: {
-                            Label("Çekim Yap", systemImage: "camera")
-                        }
+                ToolbarItem(placement: .cancellationAction) { Button(L.actionCancel) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L.actionSave) {
+                        store.updateDamage(
+                            reportId: reportId,
+                            roomId: roomId,
+                            damageId: damage.id,
+                            note: damage.note,
+                            severity: damage.severity,
+                            existedAtMoveIn: damage.existedAtMoveIn
+                        )
+                        dismiss()
                     }
-                }
-            }
-            .sheet(item: $editingDamage) { dmg in
-                NavigationStack {
-                    Form {
-                        Section("Hasar Notu") {
-                            TextField("Açıklama", text: $editNote, axis: .vertical)
-                            Picker("Şiddet", selection: $editSeverity) {
-                                ForEach(DamageSeverity.allCases, id: \.self) { level in
-                                    Text(level.labelTR).tag(level)
-                                }
-                            }
-                            Toggle("Girişte vardı", isOn: $editExisted)
-                        }
-                        if !isLocked {
-                            Section {
-                                Button("Hasar kaydını sil", role: .destructive) {
-                                    store.deleteDamage(reportId: reportId, roomId: roomId, damageId: dmg.id)
-                                    editingDamage = nil
-                                }
-                            }
-                        }
-                    }
-                    .navigationTitle("Hasarı Düzenle")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Vazgeç") { editingDamage = nil }
-                        }
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Kaydet") {
-                                store.updateDamage(
-                                    reportId: reportId,
-                                    roomId: roomId,
-                                    damageId: dmg.id,
-                                    note: editNote,
-                                    severity: editSeverity,
-                                    existedAtMoveIn: editExisted
-                                )
-                                editingDamage = nil
-                            }
-                            .disabled(isLocked)
-                        }
-                    }
+                    .disabled(damage.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
         }
-    }
-
-    private func headerCard(room: RoomRecord) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("\(room.photoCount) medya · \(room.noteCount) hasar notu")
-                    .font(KiraKanitFont.body(15, weight: .semibold))
-                    .foregroundStyle(KiraKanitTokens.Colors.ink(for: scheme))
-                Text(isLocked ? "Kilitli tutanak — değişiklik için yeni sürüm açın." : "Fotoğrafa dokunarak hasar işaretleyebilir veya taslakken silebilirsiniz.")
-                    .font(KiraKanitFont.body(12.5))
-                    .foregroundStyle(KiraKanitTokens.Colors.muted(for: scheme))
-            }
-            Spacer()
-        }
-        .padding(16)
-        .background(KiraKanitTokens.Colors.surface(for: scheme), in: RoundedRectangle(cornerRadius: 18))
-    }
-
-    private func mediaGridSection(room: RoomRecord) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Fotoğraf ve Videolar")
-                .font(KiraKanitFont.body(16, weight: .bold))
-                .foregroundStyle(KiraKanitTokens.Colors.ink(for: scheme))
-
-            if room.media.isEmpty {
-                VStack(spacing: 10) {
-                    Text("Bu odada henüz çekim yapılmadı.")
-                        .font(KiraKanitFont.body(14))
-                        .foregroundStyle(KiraKanitTokens.Colors.muted(for: scheme))
-                    if !isLocked {
-                        Button("Rehberli Çekimi Başlat") {
-                            onStartCapture()
-                            dismiss()
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(KiraKanitTokens.Colors.primary(for: scheme))
-                        .foregroundStyle(KiraKanitTokens.Colors.onPrimary(for: scheme))
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .padding(24)
-                .background(KiraKanitTokens.Colors.surface(for: scheme), in: RoundedRectangle(cornerRadius: 18))
-            } else {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                    ForEach(room.media) { media in
-                        let circles = room.damages.filter { $0.mediaId == media.id }.map(\.circle)
-                        let fileURL = media.kind == "video" ? nil : store.mediaFileURL(filename: media.localFilename)
-                        VStack(alignment: .leading, spacing: 6) {
-                            Button {
-                                if !isLocked {
-                                    onAnnotateMedia(media)
-                                    dismiss()
-                                }
-                            } label: {
-                                GeometryReader { geo in
-                                    ZStack {
-                                        KiraKanitTokens.Colors.surfaceSubtle(for: scheme)
-                                        if let fileURL {
-                                            AsyncMediaImageView(fileURL: fileURL, maxPixelSize: 500)
-                                        } else {
-                                            Image(systemName: media.kind == "video" ? "video.fill" : "photo")
-                                                .foregroundStyle(KiraKanitTokens.Colors.muted(for: scheme))
-                                        }
-                                        ForEach(Array(circles.enumerated()), id: \.offset) { _, circle in
-                                            let p = circle.project(width: geo.size.width, height: geo.size.height)
-                                            Circle()
-                                                .stroke(KiraKanitTokens.Colors.pendingDot(for: scheme), lineWidth: 2.5)
-                                                .fill(KiraKanitTokens.Colors.pendingDot(for: scheme).opacity(0.18))
-                                                .frame(width: p.r * 2, height: p.r * 2)
-                                                .position(x: p.x, y: p.y)
-                                        }
-                                    }
-                                    .frame(width: geo.size.width, height: geo.size.height)
-                                    .clipped()
-                                    .clipShape(RoundedRectangle(cornerRadius: 14))
-                                }
-                                .aspectRatio(4.0 / 3.0, contentMode: .fit)
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(isLocked)
-                            .accessibilityLabel("\(stepTitle(for: media.stepKey)) medyası")
-                            .accessibilityHint(isLocked ? "Kilitli tutanak" : "Hasar işaretlemek için dokunun")
-
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(stepTitle(for: media.stepKey))
-                                        .font(KiraKanitFont.body(12.5, weight: .semibold))
-                                    Text("#\(String(media.sha256.prefix(10)))")
-                                        .font(.system(size: 10, design: .monospaced))
-                                        .foregroundStyle(KiraKanitTokens.Colors.muted(for: scheme))
-                                }
-                                Spacer()
-                                if !isLocked {
-                                    Button(role: .destructive) {
-                                        uploadQueue?.removeJobs(forMediaId: media.id)
-                                        store.deleteMedia(reportId: reportId, roomId: roomId, mediaId: media.id)
-                                    } label: {
-                                        Image(systemName: "trash")
-                                            .font(.subheadline)
-                                            .frame(width: 44, height: 44)
-                                            .contentShape(Rectangle())
-                                    }
-                                    .accessibilityLabel("\(stepTitle(for: media.stepKey)) medyasını sil")
-                                }
-                            }
-                        }
-                        .padding(10)
-                        .background(KiraKanitTokens.Colors.surface(for: scheme), in: RoundedRectangle(cornerRadius: 16))
-                    }
-                }
-            }
-        }
-    }
-
-    private func damagesSection(room: RoomRecord) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Oda Hasar Notları")
-                .font(KiraKanitFont.body(16, weight: .bold))
-                .foregroundStyle(KiraKanitTokens.Colors.ink(for: scheme))
-
-            if room.damages.isEmpty {
-                Text("Bu odada kayıtlı hasar notu yok.")
-                    .font(KiraKanitFont.body(13.5))
-                    .foregroundStyle(KiraKanitTokens.Colors.muted(for: scheme))
-            } else {
-                ForEach(room.damages) { dmg in
-                    Button {
-                        editNote = dmg.note
-                        editSeverity = dmg.severity
-                        editExisted = dmg.existedAtMoveIn
-                        editingDamage = dmg
-                    } label: {
-                        HStack(alignment: .top, spacing: 10) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(dmg.note)
-                                    .font(KiraKanitFont.body(14, weight: .semibold))
-                                    .foregroundStyle(KiraKanitTokens.Colors.ink(for: scheme))
-                                Text(dmg.severity.labelTR)
-                                    .font(KiraKanitFont.body(12))
-                                    .foregroundStyle(KiraKanitTokens.Colors.pendingText(for: scheme))
-                            }
-                            Spacer()
-                            if dmg.existedAtMoveIn {
-                                Text("Girişte vardı")
-                                    .font(KiraKanitFont.body(11, weight: .semibold))
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 3)
-                                    .background(KiraKanitTokens.Colors.primaryContainer(for: scheme), in: Capsule())
-                                    .foregroundStyle(KiraKanitTokens.Colors.onPrimaryContainer(for: scheme))
-                            }
-                        }
-                        .padding(14)
-                        .background(KiraKanitTokens.Colors.surface(for: scheme), in: RoundedRectangle(cornerRadius: 16))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-        }
-    }
-
-    private func stepTitle(for key: String) -> String {
-        CaptureStep.standardSteps.first(where: { $0.key == key })?.titleTR ?? key
     }
 }

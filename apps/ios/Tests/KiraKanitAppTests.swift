@@ -341,4 +341,94 @@ final class KiraKanitAppTests: XCTestCase {
         XCTAssertFalse(EmailValidation.isValid("test user@example.com"))
         XCTAssertTrue(EmailValidation.isValid("kiraci@kutluhangil.dev"))
     }
+
+    func testDemoMoveOutShowsNewDamageAndStaysDemo() throws {
+        let store = KiraKanitStore(storageURL: nil, loadDemoIfEmpty: true)
+        let moveIn = try XCTUnwrap(store.activeReport)
+        let moveOut = try XCTUnwrap(store.createMoveOutReport(fromMoveInId: moveIn.id))
+        XCTAssertTrue(moveOut.isDemo)
+        let salon = try XCTUnwrap(store.activeReport?.rooms.first { $0.name == "Salon" })
+        XCTAssertEqual(salon.damages.filter { !$0.existedAtMoveIn }.count, 1)
+        XCTAssertEqual(store.pairedMoveInReport(for: moveOut)?.id, moveIn.id)
+        let next = try XCTUnwrap(store.createNewVersion(fromReportId: moveIn.id))
+        XCTAssertTrue(next.isDemo, "A new version of the sample must not become a real report")
+    }
+
+    func testJointApprovalNeedsBothNames() {
+        let store = KiraKanitStore(storageURL: nil, loadDemoIfEmpty: true)
+        XCTAssertFalse(store.recordJointApproval(reportId: InspectionReport.demoId, partyNames: ["Ayşe Yılmaz", " "]))
+        XCTAssertNotEqual(store.activeReport?.status, .locked)
+        XCTAssertTrue(store.recordJointApproval(reportId: InspectionReport.demoId, partyNames: ["Ayşe Yılmaz", "Mehmet Özdemir"]))
+        XCTAssertEqual(store.activeReport?.status, .locked)
+        XCTAssertEqual(Set(store.activeReport?.approvals.map(\.manifestSha256) ?? []).count, 1)
+    }
+
+    func testPhotoThatCannotBeWrittenLeavesNoRecord() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = KiraKanitStore(storageURL: folder.appendingPathComponent("store.json"), loadDemoIfEmpty: true)
+        let report = try XCTUnwrap(store.activeReport)
+        let room = try XCTUnwrap(report.rooms.first { !$0.isCompleted })
+        let media = store.mediaDirectoryURL
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: media.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: media.path) }
+        XCTAssertNil(store.addCapturedMedia(reportId: report.id, roomId: room.id, stepKey: "wide", rawBytes: Data("x".utf8)))
+        XCTAssertEqual(store.activeReport?.rooms.first { $0.id == room.id }?.media.count, 0)
+    }
+
+    func testDeletingMeterPhotoClearsItsLink() throws {
+        let store = KiraKanitStore(storageURL: nil, loadDemoIfEmpty: true)
+        let report = try XCTUnwrap(store.activeReport)
+        let room = try XCTUnwrap(report.rooms.first(where: \.isMetersArea))
+        let media = try XCTUnwrap(store.addCapturedMedia(reportId: report.id, roomId: room.id, stepKey: "wide", rawBytes: Data("meter".utf8)))
+        store.updateMeter(reportId: report.id, kind: .water, value: "42", mediaId: media.id, ocrConfirmed: true)
+        XCTAssertEqual(store.activeReport?.meters.first { $0.kind == .water }?.mediaId, media.id)
+        store.deleteMedia(reportId: report.id, roomId: room.id, mediaId: media.id)
+        XCTAssertNil(store.activeReport?.meters.first { $0.kind == .water }?.mediaId)
+    }
+
+    func testRetentionAsksOnlyAfterTheChosenYears() throws {
+        let store = KiraKanitStore(storageURL: nil, loadDemoIfEmpty: false)
+        store.createPropertyReport(label: "Ev", addressText: "", city: "", floorUnit: "", keyCount: 1, parties: [], fixtures: [], turkeyDetails: TurkeyHandoverDetails())
+        let moveIn = try XCTUnwrap(store.activeReport)
+        let moveOut = try XCTUnwrap(store.createMoveOutReport(fromMoveInId: moveIn.id))
+        let later = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 3 * 366 + 1, to: Date()))
+        XCTAssertTrue(store.reportsPastRetention(years: 3).isEmpty)
+        XCTAssertEqual(store.reportsPastRetention(years: 3, now: later).map(\.id), [moveOut.id])
+        XCTAssertTrue(store.reportsPastRetention(years: 0, now: later).isEmpty)
+        store.deleteReportPair(moveOutId: moveOut.id)
+        XCTAssertTrue(store.reports.isEmpty)
+    }
+
+    func testExportArchiveIsAZip() throws {
+        let store = KiraKanitStore(storageURL: nil, loadDemoIfEmpty: true)
+        let url = try store.exportArchive()
+        XCTAssertEqual(try Data(contentsOf: url).prefix(2), Data("PK".utf8))
+    }
+
+    private func remoteApproval() -> ApprovalRecord {
+        ApprovalRecord(partyName: "İnci Işık", decision: "approved", verifiedEmail: "inci@ornek.tr", ipPrefix: "10.0", manifestSha256: "00")
+    }
+
+    func testRemoteApprovalLocksOnlyTheContentThatWasSent() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("kk-sent-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let store = KiraKanitStore(storageURL: file, loadDemoIfEmpty: false)
+        store.createPropertyReport(label: "Ev", addressText: "", city: "", floorUnit: "", keyCount: 1, parties: [], fixtures: [], turkeyDetails: TurkeyHandoverDetails())
+        let id = try XCTUnwrap(store.activeReport?.id)
+        store.markReportSent(reportId: id, manifestSha256: "00", sentContent: try XCTUnwrap(store.activeReport).contentFingerprint())
+        store.updateMeter(reportId: id, kind: .water, value: "42", mediaId: nil, ocrConfirmed: true)
+        XCTAssertFalse(store.applyRemoteStatus(reportId: id, status: .locked, lockedAt: Date(), approvals: [remoteApproval()]))
+        XCTAssertNotEqual(store.activeReport?.status, .locked)
+
+        store.markReportSent(reportId: id, manifestSha256: "00", sentContent: try XCTUnwrap(store.activeReport).contentFingerprint())
+        let reopened = KiraKanitStore(storageURL: file, loadDemoIfEmpty: false)
+        XCTAssertTrue(reopened.applyRemoteStatus(reportId: id, status: .locked, lockedAt: Date(), approvals: [remoteApproval()]))
+        XCTAssertEqual(reopened.reports.first?.status, .locked)
+
+        XCTAssertTrue(reopened.applyRemoteStatus(reportId: id, status: .sent, lockedAt: nil, approvals: []))
+        XCTAssertEqual(reopened.reports.first?.status, .locked)
+        XCTAssertEqual(reopened.reports.first?.approvals.count, 1)
+    }
 }

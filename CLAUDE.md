@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 ## Proje
-KiraKanıt: Çift onaylı kira teslim tutanağı (iOS SwiftUI Liquid Glass + Android Jetpack Compose Material 3 Expressive + Web onay görünümü). Plan: `./kirakanit-plan.md` (tek doğruluk kaynağı).
+KiraKanıt: Çift onaylı kira teslim tutanağı (iOS SwiftUI + Android Jetpack Compose + Next.js web; ortak "Maket" tasarım dili). Plan: `./kirakanit-plan.md` (tek doğruluk kaynağı).
 
 ## Git kuralları (kalıcı, tüm projeler)
 - Her fazın sonunda ve iş bitince kontroller (lint, tip, test, derleme) geçtiyse `git commit` ve `git push`'u sormadan yap; yaptığını tek satırla bildir.
@@ -22,8 +22,10 @@ KiraKanıt: Çift onaylı kira teslim tutanağı (iOS SwiftUI Liquid Glass + And
 ## Komutlar
 - Token üretimi: `node tools/gen-tokens.mjs`
 - String üretimi: `node tools/gen-strings.mjs`
+- String denetimi (TR/EN eşliği, kullanılmayan anahtar): `python3 tools/check-strings.py`
 - Bütünlük vektör doğrulama: `node tools/validate-integrity.mjs`
 - iOS paket testi: `swift test --package-path apps/ios/Packages/KiraKanitCore`
 - iOS uygulama testi: `xcodebuild -project apps/ios/KiraKanit.xcodeproj -scheme KiraKanit -destination 'platform=iOS Simulator,name=iPhone Duo' test`
-- Android birim testi: `cd apps/android && ./gradlew testDebugUnitTest`
-- Web build/test: `cd apps/web && npm run build`
+- Android birim testi: `cd apps/android && ./gradlew testDebugUnitTest :app:lintDebug`
+- Web build/test: `cd apps/web && node scripts/test-server-logic.mjs && npm run build`
+- Android sürüm paketi: `cd apps/android && ./gradlew :app:bundleRelease` (imza için git dışı `key.properties` gerekir)

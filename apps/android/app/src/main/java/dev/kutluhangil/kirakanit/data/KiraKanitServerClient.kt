@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import dev.kutluhangil.kirakanit.R
 import dev.kutluhangil.kirakanit.core.integrity.PartyRole
 import dev.kutluhangil.kirakanit.core.integrity.ReportStatus
 import kotlinx.coroutines.Dispatchers
@@ -113,12 +114,11 @@ class KiraKanitServerClient(context: Context) {
         }
     }
 
-    suspend fun sendEmailOtp(email: String): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun sendEmailOtp(email: String): Result<Unit> = withContext(Dispatchers.IO) {
         val cleaned = email.trim().lowercase()
-        runCatching {
+        runCatching<Unit> {
             val body = JSONObject().put("email", cleaned).toString()
             postJson("$baseUrl/api/v1/auth/otp", body, null)
-            "Tek kullanımlık giriş kodu e-postanıza gönderildi (10 dk geçerli)."
         }
     }
 
@@ -163,11 +163,11 @@ class KiraKanitServerClient(context: Context) {
         mediaDir: File,
         recipientEmail: String?
     ): Result<String> = withContext(Dispatchers.IO) {
-        if (report.id == "demo-kadikoy-giris") {
+        if (report.isDemo) {
             return@withContext Result.success("$baseUrl/onay/demo")
         }
         val session = currentSession()
-            ?: return@withContext Result.failure(IllegalStateException("Web onay paylaşımı için Ayarlar'dan e-posta koduyla giriş yapın."))
+            ?: return@withContext Result.failure(UserFacingException(UiText(R.string.error_not_signed_in)))
 
         runCatching {
             // 1. Upload pending original media files with server SHA-256 verification
@@ -180,25 +180,16 @@ class KiraKanitServerClient(context: Context) {
                     uploadQueue.enqueue(report.id, m)
                 }
             }
+            uploadQueue.retryFailed(report.id)
             uploadQueue.processQueue(uploader)
-            val completedJobs = uploadQueue.jobs.filter { it.state == UploadJobState.COMPLETED }
-            if (completedJobs.isNotEmpty()) {
-                withContext(Dispatchers.Main) {
-                    completedJobs.forEach { job ->
-                        val srv = job.serverReceivedAt ?: ""
-                        if (srv.isNotBlank()) {
-                            repository.markMediaUploaded(job.reportId, job.mediaId, srv)
-                        }
-                    }
-                }
-            }
+            withContext(Dispatchers.Main) { repository.applyCompleted(uploadQueue) }
 
             val latest = withContext(Dispatchers.Main) {
                 repository.reports.firstOrNull { it.id == report.id } ?: report
             }
             val unuploadedCount = latest.rooms.flatMap { it.media }.count { !it.uploaded }
             if (unuploadedCount > 0) {
-                error("$unuploadedCount medya dosyası sunucuya yüklenemedi. İnternet bağlantınızı kontrol edip tekrar deneyin.")
+                throw UserFacingException(UiText(R.string.error_incomplete_uploads, unuploadedCount))
             }
 
             val manifest = latest.computeManifestSha256()
@@ -355,7 +346,7 @@ class KiraKanitServerClient(context: Context) {
             }
             val resp = JSONObject(postJson("$baseUrl/api/v1/reports/share", shareBody.toString(), session.accessToken))
             withContext(Dispatchers.Main) {
-                repository.markReportSent(latest.id, resp.optString("manifest_sha256", manifest))
+                repository.markReportSent(latest.id, resp.optString("manifest_sha256", manifest), latest.contentFingerprint())
             }
             resp.getString("share_url")
         }
@@ -366,7 +357,7 @@ class KiraKanitServerClient(context: Context) {
         repository: ReportRepository
     ): Result<InspectionReport> = withContext(Dispatchers.IO) {
         val session = currentSession()
-            ?: return@withContext Result.failure(IllegalStateException("Durumu yenilemek için Ayarlar'dan giriş yapın."))
+            ?: return@withContext Result.failure(UserFacingException(UiText(R.string.error_not_signed_in)))
         runCatching {
             val conn = (URL("$baseUrl/api/v1/reports/$reportId/status").openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
@@ -380,11 +371,10 @@ class KiraKanitServerClient(context: Context) {
             conn.disconnect()
             if (code == 401) {
                 signOut()
-                error("Oturum süreniz doldu; lütfen Ayarlar'dan tekrar giriş yapın.")
+                throw UserFacingException(UiText(R.string.error_session_expired))
             }
             if (code !in 200..299) {
-                val msg = runCatching { JSONObject(text).optString("error", text) }.getOrDefault(text)
-                error("Sunucu hatası ($code): $msg")
+                throw UserFacingException(UiText(R.string.error_server, code))
             }
             val json = JSONObject(text)
             val statusWire = json.optString("status", "sent")
@@ -398,7 +388,7 @@ class KiraKanitServerClient(context: Context) {
                     add(
                         ApprovalRecord(
                             id = o.optString("id", UUID.randomUUID().toString()),
-                            partyName = o.optString("verified_email", "Karşı Taraf"),
+                            partyName = o.optString("party_name").ifBlank { o.optString("verified_email") },
                             decision = o.optString("decision", "approved"),
                             note = o.optString("note", "").ifBlank { null },
                             verifiedEmail = o.optString("verified_email", ""),
@@ -410,18 +400,9 @@ class KiraKanitServerClient(context: Context) {
                 }
             }
             withContext(Dispatchers.Main) {
+                if (mappedStatus == ReportStatus.LOCKED && !repository.isAsSent(reportId)) throw OutdatedApprovalException()
                 repository.applyRemoteStatus(reportId, mappedStatus, approvals)
-            } ?: error("Yerel tutanak bulunamadı.")
-        }
-    }
-
-    fun buildWhatsAppShareText(report: InspectionReport, shareUrl: String): String {
-        val shortHash = report.manifestSha256.take(12)
-        return buildString {
-            appendLine("KiraKanıt · ${report.kind.labelTr} (v${report.version})")
-            appendLine("Mülk: ${report.propertyLabel} (${report.city})")
-            appendLine("Parmak izi: #$shortHash")
-            append("Uygulama indirmeden inceleyip onaylamak için: $shareUrl")
+            } ?: error("missing report")
         }
     }
 
@@ -443,11 +424,10 @@ class KiraKanitServerClient(context: Context) {
         conn.disconnect()
         if (code == 401 && !bearerToken.isNullOrBlank()) {
             signOut()
-            error("Oturum süreniz doldu; lütfen Ayarlar'dan tekrar giriş yapın.")
+            throw UserFacingException(UiText(R.string.error_session_expired))
         }
         if (code !in 200..299) {
-            val msg = runCatching { JSONObject(text).optString("error", text) }.getOrDefault(text)
-            error("Sunucu hatası ($code): $msg")
+            throw UserFacingException(UiText(R.string.error_server, code))
         }
         return text
     }

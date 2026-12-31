@@ -5,15 +5,29 @@ import SwiftUI
 public enum ReportPdfBuilder {
     @MainActor
     public static func buildPdf(for report: InspectionReport, store: KiraKanitStore) -> (filename: String, data: Data) {
-        let request = makeBuildRequest(for: report, mediaDir: store.mediaDirectoryURL)
+        let request = makeBuildRequest(for: report, mediaDir: store.mediaDirectoryURL, samples: samplePhotos(for: report))
         return executeBuild(request: request)
     }
 
+    @MainActor
     public static func buildPdfAsync(for report: InspectionReport, mediaDir: URL) async -> (filename: String, data: Data) {
-        let request = makeBuildRequest(for: report, mediaDir: mediaDir)
+        let samples = samplePhotos(for: report)
         return await Task.detached(priority: .userInitiated) {
-            executeBuild(request: request)
+            executeBuild(request: makeBuildRequest(for: report, mediaDir: mediaDir, samples: samples))
         }.value
+    }
+
+    /// The sample report has no photo files, so the PDF shows its model rooms.
+    @MainActor
+    private static func samplePhotos(for report: InspectionReport) -> [String: Data] {
+        guard report.isDemo else { return [:] }
+        var samples: [String: Data] = [:]
+        for room in report.rooms {
+            for media in room.media where media.localFilename.isEmpty {
+                samples[media.id] = SamplePhoto.jpeg(room: room, media: media)
+            }
+        }
+        return samples
     }
 
     private struct BuildRequest: Sendable {
@@ -21,7 +35,7 @@ public enum ReportPdfBuilder {
         let input: PdfReportInput
     }
 
-    private static func makeBuildRequest(for report: InspectionReport, mediaDir: URL) -> BuildRequest {
+    private static func makeBuildRequest(for report: InspectionReport, mediaDir: URL, samples: [String: Data]) -> BuildRequest {
         let isoDateFormatter = DateFormatter()
         isoDateFormatter.locale = Locale(identifier: "en_US_POSIX")
         isoDateFormatter.dateFormat = "yyyy-MM-dd"
@@ -54,15 +68,8 @@ public enum ReportPdfBuilder {
                 } else if !media.localFilename.isEmpty,
                           let loaded = try? Data(contentsOf: mediaDir.appendingPathComponent(media.localFilename)) {
                     bytes = loaded
-                } else if report.id == "demo-kadikoy-giris" {
-                    bytes = PdfReportGenerator.makeSyntheticJpeg(
-                        width: 400,
-                        height: 300,
-                        seed: abs(media.id.hashValue % 999) + 1,
-                        quality: 0.65
-                    )
                 } else {
-                    bytes = Data()
+                    bytes = samples[media.id] ?? Data()
                 }
                 let stepLabel = CaptureStep.standardSteps.first(where: { $0.key == media.stepKey })?.titleTR ?? media.stepKey
                 let matchingDamages = room.damages.filter { $0.mediaId == media.id }
@@ -84,12 +91,15 @@ public enum ReportPdfBuilder {
             }
         }
 
-        let approvalSummary: String
-        if let last = report.approvals.last {
-            approvalSummary = "\(last.partyName) (\(last.verifiedEmail), IP \(last.ipPrefix)) · \(last.decision == "approved" ? "Onaylandı" : "İtiraz var")"
-        } else {
-            approvalSummary = report.status.labelTR
+        // The latest decision of each person; the cover lists every record with its details.
+        var decisions: [(name: String, text: String)] = []
+        for item in report.approvals {
+            decisions.removeAll { $0.name == item.partyName }
+            decisions.append((item.partyName, item.decision == "approved" ? "Onaylandı" : "İtiraz var"))
         }
+        let approvalSummary = decisions.isEmpty
+            ? report.status.labelTR
+            : decisions.map { "\($0.name): \($0.text)" }.joined(separator: " · ")
 
         var maxDriftSeconds = 0
         for room in report.rooms {
@@ -110,7 +120,7 @@ public enum ReportPdfBuilder {
             : nil
 
         let manifest = report.manifestSha256 ?? report.computeCurrentManifest()
-        let verifySegment = report.id == "demo-kadikoy-giris" ? "demo" : manifest
+        let verifySegment = report.isDemo ? "demo" : manifest
         let verifyUrl = "\(KiraKanitServerConfig.current().baseURL.absoluteString)/dogrula/\(verifySegment)"
 
         let input = PdfReportInput(
@@ -132,6 +142,16 @@ public enum ReportPdfBuilder {
             clockDriftNote: clockDriftNote,
             trSummaryLines: report.turkeyDetails.pdfSummaryLines(),
             verificationUrl: verifyUrl,
+            damageLines: report.allDamages.map { entry in
+                let tail = entry.damage.existedAtMoveIn ? " (Girişte vardı)" : ""
+                return "\(entry.roomName): \(entry.damage.note), \(entry.damage.severity.labelTR)\(tail)"
+            },
+            approvalLines: report.approvals.map { item in
+                let decision = item.decision == "approved" ? "Onaylandı" : "İtiraz var"
+                let origin = item.ipPrefix == "unknown" ? "yerel cihaz" : "IP \(item.ipPrefix)"
+                let note = item.note.map { " · Not: \($0)" } ?? ""
+                return "\(item.partyName) · \(decision) · \(photoTimeFormatter.string(from: item.decidedAt)) · \(item.verifiedEmail), \(origin)\(note)"
+            },
             photos: photoInputs
         )
 
@@ -160,21 +180,24 @@ public struct PdfPreviewSheet: View {
             Group {
                 if let data = pdfData {
                     PdfKitRepresentable(data: data)
-                        .accessibilityLabel("Tutanak PDF önizleme")
+                        .accessibilityLabel(L.pdfPreview)
                 } else {
-                    ProgressView("PDF hazırlanıyor...")
+                    ProgressView(L.pdfWorking)
+                        .font(KiraFont.body)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .navigationTitle("PDF Tutanak")
+            .background(KK.bg.ignoresSafeArea())
+            .navigationTitle(L.pdfTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Kapat") { dismiss() }
+                    Button(L.actionClose) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     if let url = exportURL {
                         ShareLink(item: url) {
-                            Label("Paylaş", systemImage: "square.and.arrow.up")
+                            Label(L.actionShare, systemImage: "square.and.arrow.up")
                         }
                     }
                 }
@@ -184,9 +207,8 @@ public struct PdfPreviewSheet: View {
                 let built = await ReportPdfBuilder.buildPdfAsync(for: report, mediaDir: mediaDir)
                 pdfData = built.data
                 let url = FileManager.default.temporaryDirectory
-                    .appendingPathComponent("kk-\(UUID().uuidString)-\(built.filename)")
-                try? built.data.write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
-                exportURL = url
+                    .appendingPathComponent(built.filename)
+                if (try? built.data.write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])) != nil { exportURL = url }
             }
             .onDisappear {
                 if let url = exportURL {

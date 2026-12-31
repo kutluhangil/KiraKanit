@@ -174,27 +174,32 @@ create table approvals (
 5. [Likely] C2PA içerik kimlik bilgisi iOS/Android kamerada yaygınlaştıkça eklenebilir; MVP'de yok.
 6. PDF'in son sayfasında: her medya için kısa kimlik + parmak izinin ilk 16 karakteri, onaylar, ve "Bu kayıt bir hukuki görüş değildir" notu.
 
-## A8. Tasarım dili
+## A8. Tasarım dili: Maket
 
-| Token | Değer |
-|---|---|
-| `color.bg` | #F4F6F9 |
-| `color.surface` | #FFFFFF |
-| `color.ink` | #0F1B2D (lacivert-siyah) |
-| `color.muted` | #556274 |
-| `color.primary` | #1D3B6E (lacivert) |
-| `color.pending` | #8A4B00 metin / #C46A00 nokta (eksik ve bekleyen; kırmızı yok) |
-| Koyu tema | bg #0B121D, surface #142033, ink #EEF2F8, primary #9DB8EC |
-| Font | Başlık Source Serif 4 (belge ciddiyeti), gövde Inter |
+Kutluhan'ın 31 Aralık 2026'da seçtiği yön. Ev, masanın üstünde duran bir mimari maket gibi görünür: çekilen her oda maketten yükselir, iki taraf onaylayınca çatı kapanır.
 
-Ton: resmî ama soğuk değil; bir noterden çok iyi düzenlenmiş bir dosya.
+| Token | Açık | Koyu |
+|---|---|---|
+| `color.bg` | nane zemin | #0F2420 |
+| `color.surface` | #FFFFFF | #1A3831 |
+| `color.ink` | #12312B | #EAF4F0 |
+| `color.primary` (eylem) | #CF3D19 | #FF8460, üstünde #2A0E05 |
+| Font | Red Hat Display (uygulama ve web) | aynı |
 
-## A9. Motion ve katlanabilir anları
+- Kesin değerler `shared/tokens/tokens.json`'dadır; 3B ölçüler `MaketGeometry.swift`, `MaketGeometry.kt` ve `maket.ts`'te aynıdır.
+- Sekmeler: Tutanak, Odalar, Karşılaştır, Onay. Ayarlar, Tutanak başlığındaki dişliden açılır; geniş ekranda kenar çubuğu olur.
+- PDF, Türkiye'de kullanılacak bir belge olduğu için her dilde Türkçedir.
 
-- **Oda tamamlandı:** Hap çerçeveden dolu laciverte geçer, ilerleme sayısı `numericText` ile artar.
-- **Karşılaştırma kaydırıcısı:** Parmakla sürüklenen ayırıcı, bırakınca en yakın uca hafif yaylanır; dokunsal `selection` tıkları her %25'te.
-- **Onay geldiğinde:** Durum satırı turuncudan laciverte döner, kilit simgesi `symbolEffect(.bounce)`.
-- **Açık ekran:** Karşılaştırma bu cihazların asıl anı; iki fotoğraf iki ekran yarısında, katlanma çizgisinde boşluk.
+Ton: açık ve sakin; hukuki sonuç vaat etmez.
+
+## A9. Hareket ve katlanabilir anları
+
+- **Oda tamamlandı:** Oda duvarlarıyla birlikte maketten yükselir (850 ms, odadan odaya 90 ms arayla).
+- **Oda seçildi:** Oda 20 birim kalkar (450 ms).
+- **İki taraf onayladı:** Çatı hafif taşarak iner ve kapanır (1100 ms).
+- **Karşılaştırma:** Sürgü, aynı köşenin giriş ve çıkış hâlini gösterir; çıkışta eşya kaybolur, yeni çatlak belirir.
+- **Hareketi azalt:** Bütün geçişler son hâliyle anında gelir.
+- **Açık ekran:** İki fotoğraf iki ekran yarısında, katlanma çizgisinde boşluk.
 
 ## A10. Gelir
 
@@ -483,7 +488,7 @@ Android'de Liquid Glass taklidi yapılmaz. Hedef "iOS'un kopyası" değil, **And
 <uygulama adı>: <tek cümle>. Plan: ./kirakanit-plan.md (tek doğruluk kaynağı).
 
 ## Git kuralları (kalıcı, tüm projeler)
-- git commit ve git push YAPMA. Commit ve push'u Kutluhan kendisi yapar.
+- Kontroller geçince commit ve push'u sormadan yap; zorla push yok.
 - Branch AÇMA (git branch / git checkout -b yok). Mevcut branch'te çalış.
 - Commit mesajına ya da herhangi bir dosyaya "Co-Authored-By: Claude" ya da başka bir Claude/AI imzası EKLEME.
 
@@ -506,7 +511,7 @@ Android'de Liquid Glass taklidi yapılmaz. Hedef "iOS'un kopyası" değil, **And
 
 ```
 kirakanit-plan.md'yi baştan sona oku. Sonra docs/design-handoff içindeki tasarım paketini oku.
-CLAUDE.md'deki git kurallarına uy: commit, push ve branch yok.
+CLAUDE.md'deki git kurallarına uy.
 Faz 0'ı uygula. Faz 0'ın kabul ölçütlerini tek tek işaretle ve bana GO / NO-GO raporu ver.
 Faz 1'e ben "devam" demeden geçme.
 ```

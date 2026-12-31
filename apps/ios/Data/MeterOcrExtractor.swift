@@ -29,20 +29,14 @@ public enum MeterOcrExtractor {
         let rawOrientation = (props?[kCGImagePropertyOrientation] as? UInt32) ?? 1
         let cgOrientation = CGImagePropertyOrientation(rawValue: rawOrientation) ?? .up
 
-        return await withCheckedContinuation { continuation in
-            let request = VNRecognizeTextRequest { req, _ in
-                let observations = (req.results as? [VNRecognizedTextObservation]) ?? []
-                let lines = observations.compactMap { $0.topCandidates(1).first?.string }
-                continuation.resume(returning: extractReading(from: lines))
-            }
+        return await Task.detached(priority: .userInitiated) {
+            let request = VNRecognizeTextRequest()
             request.recognitionLevel = .accurate
             request.usesLanguageCorrection = false
             let handler = VNImageRequestHandler(cgImage: cgImage, orientation: cgOrientation, options: [:])
-            do {
-                try handler.perform([request])
-            } catch {
-                continuation.resume(returning: nil)
-            }
-        }
+            guard (try? handler.perform([request])) != nil else { return nil }
+            let lines = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+            return extractReading(from: lines)
+        }.value
     }
 }

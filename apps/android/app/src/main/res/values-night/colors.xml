@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GENERATED FILE, DO NOT EDIT. Regenerate: node tools/gen-tokens.mjs -->
+<resources>
+    <color name="ground">#0F2420</color>
+</resources>

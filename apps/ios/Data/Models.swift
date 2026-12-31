@@ -411,6 +411,14 @@ public struct InspectionReport: Identifiable, Codable, Equatable, Sendable {
     public var keyCount: Int
     public var approvals: [ApprovalRecord]
     public var turkeyDetails: TurkeyHandoverDetails
+    /// Fingerprint of everything the other party could see when the link was sent.
+    public var sentContent: String?
+
+    public static let demoId = "demo-kadikoy-giris"
+    public static let demoMoveOutId = "demo-kadikoy-cikis"
+
+    /// Sample reports never reach the server and never ask for a purchase.
+    public var isDemo: Bool { id.hasPrefix("demo-kadikoy-") }
 
     public var completedRoomCount: Int {
         rooms.filter(\.isCompleted).count
@@ -424,6 +432,26 @@ public struct InspectionReport: Identifiable, Codable, Equatable, Sendable {
         rooms.flatMap { room in
             room.damages.map { (room.name, $0) }
         }
+    }
+
+    /// Covers notes, meters and handover details too; the manifest covers only photos and videos.
+    public func contentFingerprint() -> String {
+        var copy = self
+        copy.status = .draft
+        copy.manifestSha256 = nil
+        copy.lockedAt = nil
+        copy.approvals = []
+        copy.sentContent = nil
+        for room in copy.rooms.indices {
+            for item in copy.rooms[room].media.indices {
+                copy.rooms[room].media[item].uploaded = false
+                copy.rooms[room].media[item].receivedAtServer = nil
+            }
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        encoder.dateEncodingStrategy = .iso8601
+        return IntegrityEngine.sha256Hex(data: (try? encoder.encode(copy)) ?? Data())
     }
 
     public func computeCurrentManifest() -> String {
@@ -491,7 +519,7 @@ public struct InspectionReport: Identifiable, Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, propertyId, propertyLabel, addressText, city, floorUnit, kind, basedOnReportId
         case version, status, manifestSha256, lockedAt, createdAt, parties, rooms, meters
-        case fixtures, keyCount, approvals, turkeyDetails
+        case fixtures, keyCount, approvals, turkeyDetails, sentContent
     }
 
     public init(from decoder: Decoder) throws {
@@ -516,11 +544,21 @@ public struct InspectionReport: Identifiable, Codable, Equatable, Sendable {
         keyCount = try c.decodeIfPresent(Int.self, forKey: .keyCount) ?? 2
         approvals = try c.decodeIfPresent([ApprovalRecord].self, forKey: .approvals) ?? []
         turkeyDetails = try c.decodeIfPresent(TurkeyHandoverDetails.self, forKey: .turkeyDetails) ?? TurkeyHandoverDetails()
+        sentContent = try c.decodeIfPresent(String.self, forKey: .sentContent)
     }
 
     public static func defaultRooms(for type: ApartmentType = .twoPlusOne) -> [RoomRecord] {
         type.defaultRoomNames.enumerated().map { idx, name in
             RoomRecord(name: name, sort: idx + 1, isMetersArea: name == "Sayaçlar")
+        }
+    }
+
+    /// A fully built home for screens that only show the model.
+    public static func sampleRooms() -> [RoomRecord] {
+        defaultRooms().map { room in
+            var built = room
+            built.media = [MediaRecord(roomId: room.id, stepKey: "wide", sha256: "")]
+            return built
         }
     }
 
@@ -579,7 +617,7 @@ public final class KiraKanitStore {
                 self.selectedReportId = nil
                 self.selectedRoomId = nil
                 self.hasCompletedOnboarding = true
-                self.recoveryErrorMessage = "Yerel tutanak dosyası okunamadı. Orijinal dosya cihazda yedeklendi (\(backupName))."
+                self.recoveryErrorMessage = L.errorStoreRecovered(backupName)
                 return
             }
         }
@@ -671,12 +709,13 @@ public final class KiraKanitStore {
         save()
     }
 
-    public func markReportSent(reportId: String, manifestSha256: String) {
+    public func markReportSent(reportId: String, manifestSha256: String, sentContent: String) {
         guard let rIdx = reports.firstIndex(where: { $0.id == reportId }),
               reports[rIdx].status != .locked
         else { return }
         reports[rIdx].status = .sent
         reports[rIdx].manifestSha256 = manifestSha256
+        reports[rIdx].sentContent = sentContent
         save()
     }
 
@@ -769,7 +808,12 @@ public final class KiraKanitStore {
         let mediaId = UUID().uuidString
         let filename = "\(mediaId).\(ext)"
         let fileURL = mediaDirectoryURL.appendingPathComponent(filename)
-        try? rawBytes.write(to: fileURL, options: [.atomic, .completeFileProtectionUnlessOpen])
+        do {
+            try rawBytes.write(to: fileURL, options: [.atomic, .completeFileProtectionUnlessOpen])
+        } catch {
+            // Without the file there is no evidence, so no record is created either.
+            return nil
+        }
 
         let dims: (width: Int, height: Int)
         if kind == "photo" && width == 1200 && height == 900 {
@@ -861,6 +905,9 @@ public final class KiraKanitStore {
         let removedFilename = reports[rIdx].rooms[rmIdx].media.first(where: { $0.id == mediaId })?.localFilename ?? ""
         reports[rIdx].rooms[rmIdx].media.removeAll { $0.id == mediaId }
         reports[rIdx].rooms[rmIdx].damages.removeAll { $0.mediaId == mediaId }
+        for mIdx in reports[rIdx].meters.indices where reports[rIdx].meters[mIdx].mediaId == mediaId {
+            reports[rIdx].meters[mIdx].mediaId = nil
+        }
         if !removedFilename.isEmpty {
             let stillReferenced = reports.contains { rep in
                 rep.rooms.contains { rm in
@@ -972,19 +1019,25 @@ public final class KiraKanitStore {
         save()
     }
 
+    /// Returns false when the approval belongs to content that has changed on this device since it was sent.
+    @discardableResult
     public func applyRemoteStatus(
         reportId: String,
         status: ReportStatus,
         lockedAt: Date?,
         approvals: [ApprovalRecord]
-    ) {
-        guard let rIdx = reports.firstIndex(where: { $0.id == reportId }) else { return }
+    ) -> Bool {
+        guard let rIdx = reports.firstIndex(where: { $0.id == reportId }) else { return true }
+        // A report locked here, face to face, never opens again.
+        if reports[rIdx].status == .locked { return true }
+        if status == .locked, let sent = reports[rIdx].sentContent, sent != reports[rIdx].contentFingerprint() { return false }
         reports[rIdx].status = status
         if let lockedAt { reports[rIdx].lockedAt = lockedAt }
         if !approvals.isEmpty {
             reports[rIdx].approvals = approvals
         }
         save()
+        return true
     }
 
     @discardableResult
@@ -1018,6 +1071,34 @@ public final class KiraKanitStore {
         }
         save()
         return approval
+    }
+
+    /// Both sides approve the same content in one sitting, so nothing can change between the two decisions.
+    @discardableResult
+    public func recordJointApproval(reportId: String, partyNames: [String]) -> Bool {
+        let names = partyNames.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        guard names.count >= 2,
+              let index = reports.firstIndex(where: { $0.id == reportId }),
+              reports[index].status != .locked
+        else { return false }
+        let manifest = reports[index].computeCurrentManifest()
+        reports[index].manifestSha256 = manifest
+        for name in names {
+            reports[index].approvals.append(
+                ApprovalRecord(
+                    partyName: name,
+                    decision: "approved",
+                    note: nil,
+                    verifiedEmail: "yüz yüze, e-posta doğrulanmadı",
+                    ipPrefix: IntegrityEngine.extractIpPrefix("local-device"),
+                    manifestSha256: manifest
+                )
+            )
+        }
+        reports[index].status = .locked
+        reports[index].lockedAt = Date()
+        save()
+        return true
     }
 
     @discardableResult
@@ -1089,7 +1170,7 @@ public final class KiraKanitStore {
         }
 
         var next = InspectionReport(
-            id: UUID().uuidString,
+            id: source.isDemo ? "\(source.id)-\(UUID().uuidString)" : UUID().uuidString,
             propertyId: source.propertyId,
             propertyLabel: source.propertyLabel,
             addressText: source.addressText,
@@ -1143,6 +1224,7 @@ public final class KiraKanitStore {
             MeterReading(kind: $0.kind, value: "", subscriberNo: $0.subscriberNo, ocrConfirmed: false)
         }
         var moveOut = InspectionReport(
+            id: moveIn.isDemo ? InspectionReport.demoMoveOutId : UUID().uuidString,
             propertyId: moveIn.propertyId,
             propertyLabel: moveIn.propertyLabel,
             addressText: moveIn.addressText,
@@ -1159,6 +1241,10 @@ public final class KiraKanitStore {
             keyCount: moveIn.keyCount,
             turkeyDetails: moveIn.turkeyDetails
         )
+        if moveOut.isDemo {
+            reports.removeAll { $0.id == InspectionReport.demoMoveOutId }
+            Self.fillDemoMoveOut(&moveOut)
+        }
         moveOut.manifestSha256 = moveOut.computeCurrentManifest()
         reports.insert(moveOut, at: 0)
         selectedReportId = moveOut.id
@@ -1197,8 +1283,11 @@ public final class KiraKanitStore {
             selectedReportId: selectedReportId,
             hasCompletedOnboarding: hasCompletedOnboarding
         )
-        if let encoded = try? JSONEncoder().encode(payload) {
-            try? encoded.write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
+        do {
+            let encoded = try JSONEncoder().encode(payload)
+            try encoded.write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
+        } catch {
+            recoveryErrorMessage = L.errorStoreNotSaved
         }
     }
 
@@ -1206,6 +1295,71 @@ public final class KiraKanitStore {
         let reports: [InspectionReport]
         let selectedReportId: String?
         let hasCompletedOnboarding: Bool
+    }
+
+    /// Gives the sample move-out one photographed room with a new crack, so the comparison has something to show.
+    private static func fillDemoMoveOut(_ report: inout InspectionReport) {
+        guard let index = report.rooms.firstIndex(where: { $0.name == "Salon" }) else { return }
+        let roomId = report.rooms[index].id
+        report.rooms[index].media = CaptureStep.standardSteps.map { step in
+            MediaRecord(
+                id: "demo-cikis-\(step.key)",
+                roomId: roomId,
+                stepKey: step.key,
+                sha256: IntegrityEngine.sha256Hex(data: Data("cikis-\(step.key)".utf8)),
+                capturedAtDevice: report.createdAt
+            )
+        }
+        report.rooms[index].damages.append(
+            DamageRecord(
+                mediaId: "demo-cikis-walls",
+                circle: NormalizedCircle(centerX: 0.62, centerY: 0.38, radius: 0.13),
+                note: "Duvarda çatlak",
+                severity: .broken
+            )
+        )
+    }
+
+    /// Move-out reports old enough for the retention question (move-out date + chosen years).
+    public func reportsPastRetention(years: Int, now: Date = Date()) -> [InspectionReport] {
+        guard years > 0 else { return [] }
+        return reports.filter { report in
+            guard report.kind == .moveOut, !report.isDemo else { return false }
+            let start = report.lockedAt ?? report.createdAt
+            guard let due = Calendar.current.date(byAdding: .year, value: years, to: start) else { return false }
+            return due <= now
+        }
+    }
+
+    /// Deletes a move-out report together with the move-in report it was based on.
+    public func deleteReportPair(moveOutId: String) {
+        let baseId = reports.first { $0.id == moveOutId }?.basedOnReportId
+        deleteReport(id: moveOutId)
+        if let baseId { deleteReport(id: baseId) }
+    }
+
+    /// Copies every report and media file into one zip the person can keep.
+    public func exportArchive() throws -> URL {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent("KiraKanit-\(UUID().uuidString)", isDirectory: true)
+        let folder = root.appendingPathComponent("KiraKanit", isDirectory: true)
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: folder) }
+
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode(reports).write(to: folder.appendingPathComponent("tutanaklar.json"))
+        try files.copyItem(at: mediaDirectoryURL, to: folder.appendingPathComponent("media", isDirectory: true))
+
+        let archive = root.appendingPathComponent("KiraKanit.zip")
+        var coordinatorError: NSError?
+        var copyError: Error?
+        NSFileCoordinator().coordinate(readingItemAt: folder, options: .forUploading, error: &coordinatorError) { zipped in
+            do { try files.copyItem(at: zipped, to: archive) } catch { copyError = error }
+        }
+        if let error = coordinatorError ?? copyError { throw error }
+        return archive
     }
 
     public static func makeDemoReport() -> InspectionReport {
@@ -1258,7 +1412,7 @@ public final class KiraKanitStore {
         ]
 
         var report = InspectionReport(
-            id: "demo-kadikoy-giris",
+            id: InspectionReport.demoId,
             propertyLabel: "Kadıköy daire",
             addressText: "Caferağa Mah. Moda Cad. No:14/6 Kadıköy",
             city: "İstanbul",

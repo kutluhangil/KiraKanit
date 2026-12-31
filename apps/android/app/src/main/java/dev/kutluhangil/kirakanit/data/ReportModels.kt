@@ -10,6 +10,9 @@ import dev.kutluhangil.kirakanit.core.integrity.PartyRole
 import dev.kutluhangil.kirakanit.core.integrity.ReportKind
 import dev.kutluhangil.kirakanit.core.integrity.ReportStatus
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.time.Instant
 
 @Serializable
 enum class ApartmentType(val labelTr: String, val defaultRooms: List<String>) {
@@ -159,7 +162,8 @@ data class MeterReading(
     val kind: MeterKind,
     val value: String = "",
     val subscriberNo: String = "",
-    val ocrConfirmed: Boolean = false
+    val ocrConfirmed: Boolean = false,
+    val mediaId: String? = null
 )
 
 @Serializable
@@ -182,10 +186,28 @@ data class InspectionReport(
     val keyCount: Int = 2,
     val approvals: List<ApprovalRecord> = emptyList(),
     val turkeyDetails: TurkeyHandoverDetails = TurkeyHandoverDetails(),
-    val manifestSha256: String = ""
+    val manifestSha256: String = "",
+    val createdAtIsoUtc: String = "",
+    val lockedAtIsoUtc: String? = null,
+    /** Fingerprint of everything the other party could see when the link was sent. */
+    val sentContent: String? = null
 ) {
+    /** The sample report, its move-out and every new version of them. Never sent to the server. */
+    val isDemo: Boolean get() = id.startsWith(DEMO_PREFIX)
+    val isLocked: Boolean get() = status == ReportStatus.LOCKED
+    val createdAt: Instant? get() = runCatching { Instant.parse(createdAtIsoUtc) }.getOrNull()
+    val allDamages: List<DamageRecord> get() = rooms.flatMap { it.damages }
     val completedRoomCount: Int get() = rooms.count { it.isCompleted }
     val totalRoomCount: Int get() = rooms.size
+
+    /** Covers notes, meters and handover details too; the manifest covers only photos and videos. */
+    fun contentFingerprint(): String {
+        val bare = copy(
+            status = ReportStatus.DRAFT, manifestSha256 = "", lockedAtIsoUtc = null, approvals = emptyList(), sentContent = null,
+            rooms = rooms.map { room -> room.copy(media = room.media.map { it.copy(uploaded = false, receivedAtServerIsoUtc = null) }) }
+        )
+        return IntegrityEngine.sha256Hex(Json.encodeToString(bare).toByteArray())
+    }
 
     fun computeManifestSha256(): String {
         val entries = rooms.flatMap { room ->
@@ -204,6 +226,16 @@ data class InspectionReport(
     }
 
     companion object {
+        const val DEMO_PREFIX = "demo-kadikoy-"
+        const val DEMO_ID = "demo-kadikoy-giris"
+        const val DEMO_MOVE_OUT_ID = "demo-kadikoy-cikis"
+
+        /** The rooms of the sample home with every room finished, for the welcome and purchase screens. */
+        fun showcaseRooms(): List<RoomRecord> = demoReport().rooms.map { room ->
+            if (room.isCompleted) room
+            else room.copy(media = listOf(MediaRecord(id = "demo-${room.id}", roomId = room.id, stepKey = "wide", sha256 = "")))
+        }
+
         fun defaultFixtures(furnished: Boolean): List<String> =
             if (furnished) listOf(
                 "Kombi (çalışıyor)",
@@ -259,7 +291,7 @@ data class InspectionReport(
                 RoomRecord(id = "r-sayac", name = "Sayaçlar", sort = 9, isMetersArea = true)
             )
             val base = InspectionReport(
-                id = "demo-kadikoy-giris",
+                id = DEMO_ID,
                 propertyLabel = "Kadıköy daire",
                 addressText = "Caferağa Mah. Moda Cad. No:14/6 Kadıköy",
                 city = "İstanbul",
@@ -268,6 +300,7 @@ data class InspectionReport(
                 version = 1,
                 status = ReportStatus.SENT,
                 dateDisplay = "3 Mart 2026",
+                createdAtIsoUtc = "2026-03-03T07:42:00Z",
                 parties = listOf(
                     PartyMember("p-1", "Ayşe Yılmaz", PartyRole.TENANT, "ayse@ornek.tr"),
                     PartyMember("p-2", "Mehmet Özdemir", PartyRole.LANDLORD, "mehmet@ornek.tr")
