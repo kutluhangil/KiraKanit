@@ -25,20 +25,19 @@
 | Rate Limiting & DoS | **PASS** | Tüm API rotalarında (`auth/otp`, `auth/verify`, `auth/apple`, `auth/logout`, `auth/delete`, `reports/sync`, `reports/share`, `reports/[id]/status`, `media/upload`, `media/[id]`, `api/otp`, `api/approve`) aktif; `rateLimit.ts` 10.000 bucket üst sınırı ve 30 sn sweep throttle ile bellek sızıntısına karşı korumalı; üretimde yalnız `CF-Connecting-IP` esas alınır. |
 | Logging & PII Leakage | **PASS** | iOS üretim kodunda `print`/`debugPrint`/`NSLog` ile PII/token sızıntısı yok; backend tüm API hatalarında ham SQLite/sistem mesajlarını gizleyip jenerik Türkçe mesaj döner. |
 | Dependencies (Supply Chain) | **PASS** | `next` `16.1.1` -> `16.5.3` yükseltildi; `npm audit --omit=dev` -> **0 vulnerabilities**. iOS hedefinde 3. taraf harici SDK yok (yalnız Apple sistem framework'leri + yerel `KiraKanitCore`). |
-| Local Storage Protection | **PASS (iOS) / PARTIAL (Android)** | iOS: Keychain (`AfterFirstUnlockThisDeviceOnly`) + `.completeFileProtectionUnlessOpen` + temiz kurulumda Keychain sıfırlama + çıkışta kuyruk/yerel izolasyon + temp PDF silme. Android: `SharedPreferences` düz metin token not edildi (ileride EncryptedSharedPreferences / Keystore önerilir). |
+| Local Storage Protection | **PASS** | iOS: Keychain (`AfterFirstUnlockThisDeviceOnly`) + `.completeFileProtectionUnlessOpen` + temiz kurulumda Keychain sıfırlama + çıkışta kuyruk/yerel izolasyon + temp PDF silme. Android: `AndroidKeyStore` AES-256-GCM şifreli oturum jetonu (`KeystoreTokenCipher`) + otomatik eski token göçü + çıkışta `signOutRemote` + `WorkManager.cancelAll` + yerel temizlik. |
 | WebView / Deep Links | **NOT APPLICABLE** | iOS uygulamasında `WKWebView` veya özel URL scheme / Universal Link handler bulunmamaktadır. |
 
-## 3. Canlı Doğrulama Kanıtları (31 Aralık 2026)
+## 3. Canlı ve Gerçek HTTP E2E Doğrulama Kanıtları (31 Aralık 2026)
 
-- `curl -sSI https://kirakanit.kutluhangil.dev/onay/demo` -> `HTTP/2 200`, `x-frame-options: DENY`, `referrer-policy: no-referrer`, `x-content-type-options: nosniff`, `cache-control: no-store, max-age=0`, `x-robots-tag: noindex, nofollow`, `content-security-policy` aktif, `x-powered-by` yok.
-- `POST /api/v1/auth/logout` (yetkisiz) -> `401`
-- `POST /api/v1/reports/sync` (yetkisiz) -> `401`
-- `POST /api/v1/media/upload` (yetkisiz) -> `401`
-- `GET /api/v1/media/..%2F..%2Fetc%2Fpasswd` -> `400`
-- `npm audit --omit=dev` -> `found 0 vulnerabilities`
+- **Gerçek Next.js 16.5.3 standalone HTTP E2E (`apps/web/scripts/test-api-e2e.mjs` — 12/12 PASS):**
+  - SVG->JPEG magic-byte reddi (`415`), `..` path traversal reddi (`400`), istemciden sahte `"approved"` statüsünün `'draft'` olarak zorlanması, kiracılar arası IDOR tutanak üzerine yazma reddi (`403`), yabancı çocuk ID çakışma reddi (`409`), yetkisiz medya erişim reddi (`403`), HTTP `Range`/`206` + `nosniff` + `no-store`, yanlış alıcı e-posta reddi (`403`), tek kullanımlık onay kilitleme (`200`) + tekrar kullanım reddi (`409`), kilitli tutanak medya üzerine yazma reddi (`409`), `/api/v1/auth/logout` sonrası anında `401`, `/api/v1/auth/delete` sonrası `users` + `auth_otps` + `reports` + disk medya klasörü silinmesi.
+- **Canlı sunucu (`https://kirakanit.kutluhangil.dev`):**
+  - `curl -sSI https://kirakanit.kutluhangil.dev/onay/demo` -> `HTTP/2 200`, `x-frame-options: DENY`, `referrer-policy: no-referrer`, `x-content-type-options: nosniff`, `cache-control: no-store, max-age=0`, `x-robots-tag: noindex, nofollow`, `content-security-policy` aktif, `x-powered-by` yok.
+  - `POST /api/v1/auth/logout` / `sync` / `upload` (yetkisiz) -> `401`; `GET /api/v1/media/..%2F..%2Fetc%2Fpasswd` -> `400`.
+  - `npm audit --omit=dev` -> `found 0 vulnerabilities`.
 
 ## 4. Kalan Güvenlik Aksiyonları
 
 1. **P1 (Manuel - Apple Developer):** Sign in with Apple Server-to-Server `.p8` anahtarı oluşturulup `apps/web/deploy/.env` içine `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` eklenmeli (hesap silmede Apple `/auth/revoke` çağrısı için).
-2. **P2 (Android):** `KiraKanitServerClient.kt` içindeki oturum jetonunun Android Keystore ile şifrelenmesi (v1.0.1 veya Play yayını öncesi).
-3. **P3 (Operasyon):** Sunucu konteyneri `node:24-alpine` ve `cloudflared` sürümlerinin aylık manuel `apt`/imaj güncellemeleriyle takip edilmesi.
+2. **P3 (Operasyon):** Sunucu konteyneri `node:24-alpine` ve `cloudflared` sürümlerinin aylık manuel `apt`/imaj güncellemeleriyle takip edilmesi.

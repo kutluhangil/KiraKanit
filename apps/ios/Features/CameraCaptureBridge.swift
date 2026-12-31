@@ -149,16 +149,19 @@ public final class CameraPreviewContainerView: UIView {
 
 public struct CameraPickerView: UIViewControllerRepresentable {
     public let mediaType: CameraCaptureMediaType
-    public let onCaptured: (Data, String) -> Void
+    public let onCapturedPhoto: (Data) -> Void
+    public let onCapturedVideoURL: (URL) -> Void
     public let onCancel: () -> Void
 
     public init(
         mediaType: CameraCaptureMediaType,
-        onCaptured: @escaping (Data, String) -> Void,
+        onCapturedPhoto: @escaping (Data) -> Void,
+        onCapturedVideoURL: @escaping (URL) -> Void,
         onCancel: @escaping () -> Void
     ) {
         self.mediaType = mediaType
-        self.onCaptured = onCaptured
+        self.onCapturedPhoto = onCapturedPhoto
+        self.onCapturedVideoURL = onCapturedVideoURL
         self.onCancel = onCancel
     }
 
@@ -167,7 +170,7 @@ public struct CameraPickerView: UIViewControllerRepresentable {
     }
 
     public func makeCoordinator() -> Coordinator {
-        Coordinator(onCaptured: onCaptured, onCancel: onCancel)
+        Coordinator(onCapturedPhoto: onCapturedPhoto, onCapturedVideoURL: onCapturedVideoURL, onCancel: onCancel)
     }
 
     public func makeUIViewController(context: Context) -> UIImagePickerController {
@@ -190,11 +193,17 @@ public struct CameraPickerView: UIViewControllerRepresentable {
     public func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
 
     public final class Coordinator: NSObject, UINavigationControllerDelegate, UIImagePickerControllerDelegate {
-        let onCaptured: (Data, String) -> Void
+        let onCapturedPhoto: (Data) -> Void
+        let onCapturedVideoURL: (URL) -> Void
         let onCancel: () -> Void
 
-        init(onCaptured: @escaping (Data, String) -> Void, onCancel: @escaping () -> Void) {
-            self.onCaptured = onCaptured
+        init(
+            onCapturedPhoto: @escaping (Data) -> Void,
+            onCapturedVideoURL: @escaping (URL) -> Void,
+            onCancel: @escaping () -> Void
+        ) {
+            self.onCapturedPhoto = onCapturedPhoto
+            self.onCapturedVideoURL = onCapturedVideoURL
             self.onCancel = onCancel
         }
 
@@ -206,14 +215,13 @@ public struct CameraPickerView: UIViewControllerRepresentable {
             _ picker: UIImagePickerController,
             didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
         ) {
-            if let videoURL = info[.mediaURL] as? URL,
-               let data = try? Data(contentsOf: videoURL, options: .mappedIfSafe) {
-                onCaptured(data, "video")
+            if let videoURL = info[.mediaURL] as? URL {
+                onCapturedVideoURL(videoURL)
                 return
             }
             if let image = info[.originalImage] as? UIImage,
                let jpeg = image.jpegData(compressionQuality: 0.90) {
-                onCaptured(jpeg, "photo")
+                onCapturedPhoto(jpeg)
                 return
             }
             onCancel()

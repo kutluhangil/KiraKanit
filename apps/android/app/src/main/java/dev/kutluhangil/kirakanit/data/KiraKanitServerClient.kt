@@ -1,6 +1,11 @@
 package dev.kutluhangil.kirakanit.data
 
 import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import dev.kutluhangil.kirakanit.core.integrity.PartyRole
+import dev.kutluhangil.kirakanit.core.integrity.ReportStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -8,13 +13,62 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.KeyStore
 import java.util.UUID
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 data class CloudSession(
     val accessToken: String,
     val userId: String,
     val email: String
 )
+
+private object KeystoreTokenCipher {
+    private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+    private const val KEY_ALIAS = "kirakanit_token_aes_v1"
+    private const val TRANSFORMATION = "AES/GCM/NoPadding"
+
+    private fun getOrCreateKey(): SecretKey {
+        val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        (ks.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val keyGen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+        val spec = KeyGenParameterSpec.Builder(
+            KEY_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+        )
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .build()
+        keyGen.init(spec)
+        return keyGen.generateKey()
+    }
+
+    fun encrypt(plaintext: String): String {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val iv = cipher.iv
+        val ciphertext = cipher.doFinal(plaintext.toByteArray(Charsets.UTF_8))
+        val combined = ByteArray(1 + iv.size + ciphertext.size)
+        combined[0] = iv.size.toByte()
+        System.arraycopy(iv, 0, combined, 1, iv.size)
+        System.arraycopy(ciphertext, 0, combined, 1 + iv.size, ciphertext.size)
+        return Base64.encodeToString(combined, Base64.NO_WRAP)
+    }
+
+    fun decrypt(encoded: String): String? = runCatching {
+        val combined = Base64.decode(encoded, Base64.NO_WRAP)
+        val ivLen = combined[0].toInt() and 0xFF
+        val iv = combined.copyOfRange(1, 1 + ivLen)
+        val ciphertext = combined.copyOfRange(1 + ivLen, combined.size)
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
+        String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+    }.getOrNull()
+}
 
 class KiraKanitServerClient(context: Context) {
     private val prefs = context.getSharedPreferences("kirakanit_server", Context.MODE_PRIVATE)
@@ -23,7 +77,19 @@ class KiraKanitServerClient(context: Context) {
         get() = prefs.getString("api_base_url", DEFAULT_BASE_URL).orEmpty().trimEnd('/')
 
     fun currentSession(): CloudSession? {
-        val token = prefs.getString("access_token", null).orEmpty()
+        val encToken = prefs.getString("access_token_enc", null)
+        val token = if (!encToken.isNullOrBlank()) {
+            KeystoreTokenCipher.decrypt(encToken).orEmpty()
+        } else {
+            // Migrate any legacy plaintext token into Android Keystore automatically
+            val legacy = prefs.getString("access_token", null).orEmpty()
+            if (legacy.isNotBlank()) {
+                runCatching { KeystoreTokenCipher.encrypt(legacy) }.getOrNull()?.let { encrypted ->
+                    prefs.edit().putString("access_token_enc", encrypted).remove("access_token").apply()
+                }
+            }
+            legacy
+        }
         val uid = prefs.getString("owner_id", null).orEmpty()
         val email = prefs.getString("user_email", null).orEmpty()
         if (token.isBlank() || uid.isBlank()) return null
@@ -33,9 +99,18 @@ class KiraKanitServerClient(context: Context) {
     fun signOut() {
         prefs.edit()
             .remove("access_token")
+            .remove("access_token_enc")
             .remove("owner_id")
             .remove("user_email")
             .apply()
+    }
+
+    suspend fun signOutRemote() = withContext(Dispatchers.IO) {
+        val token = currentSession()?.accessToken
+        signOut()
+        if (!token.isNullOrBlank()) {
+            runCatching { postJson("$baseUrl/api/v1/auth/logout", "{}", token) }
+        }
     }
 
     suspend fun sendEmailOtp(email: String): Result<String> = withContext(Dispatchers.IO) {
@@ -43,7 +118,7 @@ class KiraKanitServerClient(context: Context) {
         runCatching {
             val body = JSONObject().put("email", cleaned).toString()
             postJson("$baseUrl/api/v1/auth/otp", body, null)
-            "Tek kullanımlık giriş kodu e-postanıza gönderildi."
+            "Tek kullanımlık giriş kodu e-postanıza gönderildi (10 dk geçerli)."
         }
     }
 
@@ -62,8 +137,10 @@ class KiraKanitServerClient(context: Context) {
                 userId = user.getString("id"),
                 email = user.optString("email", cleaned)
             )
+            val encrypted = KeystoreTokenCipher.encrypt(session.accessToken)
             prefs.edit()
-                .putString("access_token", session.accessToken)
+                .remove("access_token")
+                .putString("access_token_enc", encrypted)
                 .putString("owner_id", session.userId)
                 .putString("user_email", session.email)
                 .apply()
@@ -104,20 +181,33 @@ class KiraKanitServerClient(context: Context) {
                 }
             }
             uploadQueue.processQueue(uploader)
-            uploadQueue.jobs.filter { it.state == UploadJobState.COMPLETED }.forEach { job ->
-                val srv = job.serverReceivedAt ?: ""
-                if (srv.isNotBlank()) {
-                    repository.markMediaUploaded(job.reportId, job.mediaId, srv)
+            val completedJobs = uploadQueue.jobs.filter { it.state == UploadJobState.COMPLETED }
+            if (completedJobs.isNotEmpty()) {
+                withContext(Dispatchers.Main) {
+                    completedJobs.forEach { job ->
+                        val srv = job.serverReceivedAt ?: ""
+                        if (srv.isNotBlank()) {
+                            repository.markMediaUploaded(job.reportId, job.mediaId, srv)
+                        }
+                    }
                 }
             }
 
-            val latest = repository.reports.firstOrNull { it.id == report.id } ?: report
+            val latest = withContext(Dispatchers.Main) {
+                repository.reports.firstOrNull { it.id == report.id } ?: report
+            }
+            val unuploadedCount = latest.rooms.flatMap { it.media }.count { !it.uploaded }
+            if (unuploadedCount > 0) {
+                error("$unuploadedCount medya dosyası sunucuya yüklenemedi. İnternet bağlantınızı kontrol edip tekrar deneyin.")
+            }
+
             val manifest = latest.computeManifestSha256()
             val propId = ensureUuid(latest.propertyId)
 
             // 2. Sync full report payload in one atomic server transaction
             val roomsArr = JSONArray()
             latest.rooms.forEach { rm ->
+                val roomMediaIds = rm.media.map { it.id }.toSet()
                 val mediaArr = JSONArray()
                 rm.media.forEach { m ->
                     val ext = if (m.kind == "video") "mp4" else "jpg"
@@ -128,11 +218,13 @@ class KiraKanitServerClient(context: Context) {
                         .put("local_filename", "${m.id}.$ext")
                         .put("sha256", m.sha256)
                         .put("captured_at_device", m.capturedAtIsoUtc)
+                        .put("width", 1200)
+                        .put("height", 900)
                     m.receivedAtServerIsoUtc?.let { mObj.put("received_at_server", it) }
                     mediaArr.put(mObj)
                 }
                 val dmgArr = JSONArray()
-                rm.damages.forEach { d ->
+                rm.damages.filter { roomMediaIds.contains(it.mediaId) }.forEach { d ->
                     dmgArr.put(
                         JSONObject()
                             .put("id", d.id)
@@ -255,10 +347,16 @@ class KiraKanitServerClient(context: Context) {
             val shareBody = JSONObject()
                 .put("report_id", latest.id)
                 .put("manifest_sha256", manifest)
-            recipientEmail?.trim()?.takeIf { it.contains("@") }?.let {
-                shareBody.put("recipient_email", it)
+            latest.parties.firstOrNull { it.role != PartyRole.TENANT }?.id?.let {
+                shareBody.put("party_id", it)
+            }
+            recipientEmail?.trim()?.takeIf { it.contains("@") && it.contains(".") }?.let {
+                shareBody.put("recipient_email", it.lowercase())
             }
             val resp = JSONObject(postJson("$baseUrl/api/v1/reports/share", shareBody.toString(), session.accessToken))
+            withContext(Dispatchers.Main) {
+                repository.markReportSent(latest.id, resp.optString("manifest_sha256", manifest))
+            }
             resp.getString("share_url")
         }
     }
@@ -280,15 +378,19 @@ class KiraKanitServerClient(context: Context) {
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             conn.disconnect()
+            if (code == 401) {
+                signOut()
+                error("Oturum süreniz doldu; lütfen Ayarlar'dan tekrar giriş yapın.")
+            }
             if (code !in 200..299) {
                 val msg = runCatching { JSONObject(text).optString("error", text) }.getOrDefault(text)
                 error("Sunucu hatası ($code): $msg")
             }
             val json = JSONObject(text)
             val statusWire = json.optString("status", "sent")
-            val mappedStatus = dev.kutluhangil.kirakanit.core.integrity.ReportStatus.entries
+            val mappedStatus = ReportStatus.entries
                 .firstOrNull { it.wireValue == statusWire }
-                ?: dev.kutluhangil.kirakanit.core.integrity.ReportStatus.SENT
+                ?: ReportStatus.SENT
             val appArr = json.optJSONArray("approvals") ?: JSONArray()
             val approvals = buildList {
                 for (i in 0 until appArr.length()) {
@@ -307,8 +409,9 @@ class KiraKanitServerClient(context: Context) {
                     )
                 }
             }
-            repository.applyRemoteStatus(reportId, mappedStatus, approvals)
-                ?: error("Yerel tutanak bulunamadı.")
+            withContext(Dispatchers.Main) {
+                repository.applyRemoteStatus(reportId, mappedStatus, approvals)
+            } ?: error("Yerel tutanak bulunamadı.")
         }
     }
 
@@ -338,6 +441,10 @@ class KiraKanitServerClient(context: Context) {
         val stream = if (code in 200..299) conn.inputStream else conn.errorStream
         val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
         conn.disconnect()
+        if (code == 401 && !bearerToken.isNullOrBlank()) {
+            signOut()
+            error("Oturum süreniz doldu; lütfen Ayarlar'dan tekrar giriş yapın.")
+        }
         if (code !in 200..299) {
             val msg = runCatching { JSONObject(text).optString("error", text) }.getOrDefault(text)
             error("Sunucu hatası ($code): $msg")

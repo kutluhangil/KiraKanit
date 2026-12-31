@@ -547,16 +547,21 @@ fun GuidedCaptureScreen(
                                         }
 
                                         override fun onError(exception: ImageCaptureException) {
-                                            val fallback = "android-capture-${room.id}-${step.key}-${System.currentTimeMillis()}".toByteArray(Charsets.UTF_8)
-                                            onCaptureStep(step.key, fallback, "photo")
-                                            if (stepIndex < steps.lastIndex) stepIndex += 1
+                                            tmp.delete()
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                "Fotoğraf çekilemedi; lütfen tekrar deneyin veya Galeriden seçin.",
+                                                android.widget.Toast.LENGTH_SHORT
+                                            ).show()
                                         }
                                     }
                                 )
                             } else {
-                                val fallback = "android-capture-${room.id}-${step.key}-${System.currentTimeMillis()}".toByteArray(Charsets.UTF_8)
-                                onCaptureStep(step.key, fallback, "photo")
-                                if (stepIndex < steps.lastIndex) stepIndex += 1
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "Kamera izni kapalı; izin verin veya Galeriden fotoğraf seçin.",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
                             }
                         },
                         modifier = Modifier.weight(1f)

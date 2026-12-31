@@ -597,6 +597,7 @@ public struct SettingsView: View {
                                 if await authManager.verifyEmailOtp(email: authEmail, code: authOtp) {
                                     otpRequested = false
                                     authOtp = ""
+                                    await resumePendingUploadsIfSignedIn()
                                 }
                             }
                         }
@@ -632,11 +633,13 @@ public struct SettingsView: View {
                                 let nonceToSend = currentAppleNonce
                                 currentAppleNonce = nil
                                 Task {
-                                    await authManager.signInWithApple(
+                                    if await authManager.signInWithApple(
                                         idToken: idToken,
                                         rawNonce: nonceToSend,
                                         authorizationCode: authCode
-                                    )
+                                    ) {
+                                        await resumePendingUploadsIfSignedIn()
+                                    }
                                 }
                             } else {
                                 authManager.statusMessage = "Apple kimlik doğrulama yanıtı okunamadı."
@@ -736,6 +739,18 @@ public struct SettingsView: View {
             Button("Tamam", role: .cancel) { deleteErrorMessage = nil }
         } message: {
             Text(deleteErrorMessage ?? "")
+        }
+    }
+
+    private func resumePendingUploadsIfSignedIn() async {
+        guard let session = authManager.session, uploadQueue.pendingCount > 0 else { return }
+        let transport = ServerMediaTransport(
+            accessToken: session.accessToken,
+            mediaDirectoryURL: store.mediaDirectoryURL,
+            wifiOnly: uploadQueue.wifiOnly
+        )
+        await uploadQueue.processQueue(using: transport, currentUserId: session.userId) { job, serverDate in
+            store.markMediaUploaded(reportId: job.reportId, mediaId: job.mediaId, serverReceivedAt: serverDate)
         }
     }
 }

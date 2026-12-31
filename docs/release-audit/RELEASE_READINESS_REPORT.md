@@ -23,7 +23,7 @@ Denetim başlangıcında uygulama **NO-GO** durumundaydı:
 
 | Alan | Durum | Kanıt | Kalan İş |
 |---|---|---|---|
-| Security | **PASS** | `npm audit` 0 açık; IDOR/path-traversal/lock-bypass/magic-bytes/rate-limit/security-headers düzeltildi ve canlı doğrulandı (`SECURITY_AUDIT.md`) | Sign in with Apple `.p8` sunucu anahtarı girilmesi (Apple Developer hesabı) |
+| Security | **PASS** | `npm audit` 0 açık; 12/12 gerçek Next.js standalone HTTP E2E güvenlik testi (`test-api-e2e.mjs`) geçti; iOS Keychain + Android Keystore AES-GCM token; canlı güvenlik başlıkları doğrulandı (`SECURITY_AUDIT.md`) | Sign in with Apple `.p8` sunucu anahtarı girilmesi (Apple Developer hesabı) |
 | Privacy | **PASS** | `PrivacyInfo.xcprivacy` Release `.app` içinde (2.7 KB), `NSMicrophoneUsageDescription` eklendi, konum yalnız isteğe bağlı düğmeyle, KVKK silme `auth_otps` + disk + DB atomik | App Store Connect Privacy Questionnaire doldurulması |
 | Performance | **PASS (Simülatör) / PARTIAL (Cihaz)** | `MediaThumbnailCache` off-main-thread downsample, PDF arka planda + EXIF yön + 150 fotoğraf **3.89 MB / 1.65 sn**, video diskten stream | Fiziksel iPhone'da Instruments (Time Profiler / Leaks / Energy) ölçümü |
 | Stability | **PASS** | Bozuk JSON yedekleme, `UploadQueueManager` ID tabanlı + `.uploading` kurtarma, modal çakışma giderildi, 0 force unwrap | Fiziksel cihazda kesinti/arka plan/düşük depolama testi |
@@ -33,8 +33,8 @@ Denetim başlangıcında uygulama **NO-GO** durumundaydı:
 | Database | **PASS** | SQLite WAL + `synchronous=FULL`, 11 kilit tetikleyicisi (`reports` + 5 alt tablo), 13 indeks, `BEGIN IMMEDIATE`, günlük `VACUUM INTO` yedeği | Periyodik yedek geri yükleme tatbikatı |
 | UI/UX | **PASS** | Gerçek Onboarding, kompakt iPhone Odalar sekmesi çalışır, Dark Mode `onPrimary` kontrastı, çift tıklama koruması, Türkçe ilerleme metni | Fiziksel cihazda karanlık/aydınlık ve Dynamic Type kontrolü |
 | Accessibility | **PARTIAL** | Hasar dairesi + karşılaştırma sürgüsü VoiceOver adjustable, 44pt hedefler, `onPrimary` kontrast, `reduceMotion`/`reduceTransparency` | Fiziksel iPhone'da VoiceOver ile uçtan uca manuel tur |
-| App Review | **CONDITIONAL** | Tüm kod tabanlı 2.1, 3.1.1, 4.8, 5.1.1(v) engelleri giderildi; `AppIcon` ve ekran görüntüleri alfa kanalsız (`hasAlpha: no`) | App Store Connect IAP ürünü, 6.9" ekran görüntüleri, Review Notes ve TestFlight |
-| Build | **PASS** | iOS Release (`KiraKanit.app` 7.5 MB, dSYM 9.9 MB), Android `assembleRelease` (R8), Next.js `16.5.3` standalone | — |
+| App Review | **CONDITIONAL** | Tüm kod tabanlı 2.1, 3.1.1, 4.8, 5.1.1(v) engelleri giderildi; `AppIcon` ve 6.9" (`1320×2868`) dahil tüm ekran görüntüleri alfa kanalsız (`hasAlpha: no`) | App Store Connect IAP ürünü, Privacy/Age Rating formları, Review Notes ve TestFlight |
+| Build | **PASS** | iOS Release `.xcarchive` (`KiraKanit.app` 8.9 MB, dSYM 13 MB, `PrivacyInfo.xcprivacy`), Android `assembleRelease` R8 (**0 uyarı**), Next.js `16.5.3` standalone | — |
 | Signing | **PARTIAL** | `CODE_SIGN_STYLE = Automatic`, `DEVELOPMENT_TEAM = 524A9HK5YP`, `KiraKanit.entitlements` (`applesignin`) tanımlı | Apple Developer Portal'da Sign in with Apple capability + Distribution Archive (`xcodebuild archive`) |
 | Testing | **PASS** | Node sunucu + 18 çapraz bütünlük vektörü + Swift Core (3/3) + iOS App (10/10) + iOS UI (1/1) + Android `:core:integrity:test` & `testDebugUnitTest` | Fiziksel cihaz test planı (`TEST_REPORT.md`) |
 | App Store Connect | **NOT VERIFIED** | Kod dışıdır; taslak metinler (`RELEASE_METADATA.md`, `APP_REVIEW_NOTES.md`) hazır | Hesap sahibi tarafından App Store Connect'te tamamlanacak |
@@ -134,7 +134,7 @@ Denetim başlangıcında uygulama **NO-GO** durumundaydı:
 
 1. **Sign in with Apple sunucu token iptali (`.p8` anahtarı):** Kod hazır, ancak Apple Developer Portal'dan Sign in with Apple key (`.p8`) üretilip `apps/web/deploy/.env` içine `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` eklenmeli ve sunucu yeniden deploy edilmeli (Guideline 5.1.1(v)).
 2. **Fiziksel iPhone doğrulaması:** Kamera (`AVCaptureSession` + `UIImagePickerController` fotoğraf ve 60 sn sesli video), gerçek StoreKit 2 Sandbox satın alma/geri yükleme, Sign in with Apple, VoiceOver ve Instruments bellek/pil ölçümü yalnızca fiziksel iPhone üzerinde kesin doğrulanabilir.
-3. **App Store Connect & Dağıtım:** `dev.kutluhangil.kirakanit.report_pack` IAP tanımı, imzalı Archive (`Product > Archive`), 6.9" ekran görüntüleri (mevcut `iphone-18-pro-main.png` 1206×2622 çözünürlüğünde; App Store Connect 6.9" sınıfı 1320×2868 / 1290×2796 / 1260×2736 ister), Privacy & Age Rating formları ve TestFlight turu.
+3. **App Store Connect & Dağıtım:** `dev.kutluhangil.kirakanit.report_pack` IAP tanımı, imzalı Archive (`Product > Archive`), Privacy & Age Rating formları ve TestFlight turu (`1320×2868` alfa kanalsız 6.9" ekran görüntüsü `docs/store/screenshots/iphone-6.9-main.png` hazırlandı).
 4. **Uptime Kuma etkileşimli kaydı:** `monitor-ekle.cjs` güncellendi; Mac'te bir kez `ssh -t kutluhan@macmini-server '~/uptime-kuma/monitor-ekle.sh'` çalıştırılmalı.
 
 ---

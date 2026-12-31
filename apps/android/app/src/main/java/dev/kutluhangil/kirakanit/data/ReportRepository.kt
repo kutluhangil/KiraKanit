@@ -99,6 +99,15 @@ class ReportRepository(
         return updated
     }
 
+    fun markReportSent(reportId: String, manifestSha256: String): InspectionReport? {
+        val rIdx = _reports.indexOfFirst { it.id == reportId }
+        if (rIdx < 0 || _reports[rIdx].status == ReportStatus.LOCKED) return null
+        val updated = _reports[rIdx].copy(status = ReportStatus.SENT, manifestSha256 = manifestSha256)
+        _reports[rIdx] = updated
+        persist()
+        return updated
+    }
+
     fun createPropertyReport(
         label: String,
         addressText: String,

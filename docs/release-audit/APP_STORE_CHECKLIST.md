@@ -26,7 +26,7 @@
 - [x] **`PrivacyInfo.xcprivacy`:** Mevcut, `plutil -lint` OK, Release `KiraKanit.app` paketinde doğrulanmış (`2.7 KB`), `NSPrivacyTracking = false`, `UserDefaults (CA92.1)` ve `FileTimestamp (C617.1)` beyanlı.
 - [x] **AppIcon (`ITMS-90717`):** `1024×1024`, alfa kanalsız (`hasAlpha: no`) opak RGB PNG doğrulandı.
 - [x] **Gizlilik ve Destek Bağlantıları:** Uygulama içi `https://kirakanit.kutluhangil.dev/gizlilik` (HTTPS 200) ve `mailto:destek@kutluhangil.dev` mevcut.
-- [ ] **6.9" App Store Ekran Görüntüleri:** Mevcut `iphone-18-pro-main.png` (`1206×2622`) 6.3" iPhone Pro çözünürlüğündedir; App Store Connect 6.9" zorunlu yuvası için `1320×2868` (veya `1290×2796` / `1260×2736`) alfa kanalsız ekran görüntüleri çekilmeli.
+- [x] **6.9" App Store Ekran Görüntüsü:** `docs/store/screenshots/iphone-6.9-main.png` (`1320×2868`, `hasAlpha: no`, iPhone 18 Pro Max) oluşturuldu ve `Mobile Applications/KiraKanit/Gorseller/` klasörüne kopyalandı (isteğe bağlı olarak 2–4 ek akış ekranı eklenebilir).
 
 ## 4. App Store Connect ve Fiziksel Cihaz
 - [ ] Paid Applications Agreement, vergi ve banka bilgileri kontrolü

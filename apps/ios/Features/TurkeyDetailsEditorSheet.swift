@@ -7,6 +7,7 @@ public struct TurkeyDetailsEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var details: TurkeyHandoverDetails
+    @State private var didSave = false
 
     private let currencies = ["TL", "USD", "EUR", "Gram Altın"]
     private let paymentMethods = ["IBAN / Havale", "Vadeli Hesap (TBK 342)", "Elden"]
@@ -96,6 +97,7 @@ public struct TurkeyDetailsEditorSheet: View {
             }
             .navigationTitle("Teslim & Depozito")
             .navigationBarTitleDisplayMode(.inline)
+            .scrollDismissesKeyboard(.interactively)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Kapat") { dismiss() }
@@ -103,9 +105,12 @@ public struct TurkeyDetailsEditorSheet: View {
                 if !isLocked {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Kaydet") {
+                            guard !didSave else { return }
+                            didSave = true
                             store.updateTurkeyDetails(reportId: report.id, details: details)
                             dismiss()
                         }
+                        .disabled(didSave)
                     }
                 }
             }

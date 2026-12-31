@@ -134,8 +134,12 @@ public struct GuidedCaptureView: View {
                 if let mode = activeCameraMode {
                     CameraPickerView(
                         mediaType: mode,
-                        onCaptured: { bytes, kind in
-                            recordPhoto(rawBytes: bytes, kind: kind)
+                        onCapturedPhoto: { bytes in
+                            recordPhoto(rawBytes: bytes, kind: "photo")
+                            activeCameraMode = nil
+                        },
+                        onCapturedVideoURL: { videoURL in
+                            recordVideoFile(sourceURL: videoURL)
                             activeCameraMode = nil
                         },
                         onCancel: { activeCameraMode = nil }
@@ -448,27 +452,42 @@ public struct GuidedCaptureView: View {
             kind: kind,
             rawBytes: rawBytes
         ) {
-            lastCaptured = saved
-            captureFeedbackTrigger += 1
-            if let queue = uploadQueue {
-                let ownerId = authManager?.session?.userId
-                queue.enqueue(reportId: reportId, media: saved, ownerUserId: ownerId)
-                if let session = authManager?.session {
-                    let transport = ServerMediaTransport(
-                        accessToken: session.accessToken,
-                        mediaDirectoryURL: store.mediaDirectoryURL,
-                        wifiOnly: queue.wifiOnly
-                    )
-                    Task {
-                        await queue.processQueue(using: transport, currentUserId: session.userId) { job, serverDate in
-                            store.markMediaUploaded(reportId: job.reportId, mediaId: job.mediaId, serverReceivedAt: serverDate)
-                        }
+            finishCapture(saved: saved)
+        }
+    }
+
+    private func recordVideoFile(sourceURL: URL) {
+        if let saved = store.addCapturedVideoFile(
+            reportId: reportId,
+            roomId: roomId,
+            stepKey: currentStep.key,
+            sourceURL: sourceURL
+        ) {
+            finishCapture(saved: saved)
+        }
+    }
+
+    private func finishCapture(saved: MediaRecord) {
+        lastCaptured = saved
+        captureFeedbackTrigger += 1
+        if let queue = uploadQueue {
+            let ownerId = authManager?.session?.userId
+            queue.enqueue(reportId: reportId, media: saved, ownerUserId: ownerId)
+            if let session = authManager?.session {
+                let transport = ServerMediaTransport(
+                    accessToken: session.accessToken,
+                    mediaDirectoryURL: store.mediaDirectoryURL,
+                    wifiOnly: queue.wifiOnly
+                )
+                Task {
+                    await queue.processQueue(using: transport, currentUserId: session.userId) { job, serverDate in
+                        store.markMediaUploaded(reportId: job.reportId, mediaId: job.mediaId, serverReceivedAt: serverDate)
                     }
                 }
             }
-            if currentStepIndex < steps.count - 1 {
-                currentStepIndex += 1
-            }
+        }
+        if currentStepIndex < steps.count - 1 {
+            currentStepIndex += 1
         }
     }
 

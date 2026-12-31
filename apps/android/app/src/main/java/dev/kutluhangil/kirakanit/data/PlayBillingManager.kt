@@ -7,6 +7,7 @@ import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.BillingClientStateListener
 import com.android.billingclient.api.BillingFlowParams
 import com.android.billingclient.api.BillingResult
+import com.android.billingclient.api.PendingPurchasesParams
 import com.android.billingclient.api.ProductDetails
 import com.android.billingclient.api.Purchase
 import com.android.billingclient.api.PurchasesUpdatedListener
@@ -17,7 +18,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 class PlayBillingManager(context: Context) : PurchasesUpdatedListener {
-    private val _entitlement = MutableStateFlow(EntitlementState())
+    private val prefs = context.applicationContext.getSharedPreferences("kirakanit_billing", Context.MODE_PRIVATE)
+    private var reconnectAttempts = 0
+
+    private val _entitlement = MutableStateFlow(
+        EntitlementState(
+            unlockedReportPack = prefs.getBoolean("unlocked_report_pack", false),
+            activeAgentSubscription = false
+        )
+    )
     val entitlement: StateFlow<EntitlementState> = _entitlement.asStateFlow()
 
     private val _products = MutableStateFlow<List<ProductDetails>>(emptyList())
@@ -28,7 +37,11 @@ class PlayBillingManager(context: Context) : PurchasesUpdatedListener {
 
     private val billingClient: BillingClient = BillingClient.newBuilder(context.applicationContext)
         .setListener(this)
-        .enablePendingPurchases()
+        .enablePendingPurchases(
+            PendingPurchasesParams.newBuilder()
+                .enableOneTimeProducts()
+                .build()
+        )
         .build()
 
     fun connectAndRefresh() {
@@ -40,6 +53,7 @@ class PlayBillingManager(context: Context) : PurchasesUpdatedListener {
         billingClient.startConnection(object : BillingClientStateListener {
             override fun onBillingSetupFinished(result: BillingResult) {
                 if (result.responseCode == BillingClient.BillingResponseCode.OK) {
+                    reconnectAttempts = 0
                     queryProducts()
                     restorePurchases()
                 } else {
@@ -48,7 +62,12 @@ class PlayBillingManager(context: Context) : PurchasesUpdatedListener {
             }
 
             override fun onBillingServiceDisconnected() {
-                _statusMessage.value = "Google Play bağlantısı kesildi."
+                if (reconnectAttempts < 3) {
+                    reconnectAttempts += 1
+                    connectAndRefresh()
+                } else {
+                    _statusMessage.value = "Google Play bağlantısı kesildi."
+                }
             }
         })
     }
@@ -95,8 +114,15 @@ class PlayBillingManager(context: Context) : PurchasesUpdatedListener {
             .build()
         billingClient.queryPurchasesAsync(params) { res, purchases ->
             if (res.responseCode == BillingClient.BillingResponseCode.OK) {
-                purchases.forEach { applyPurchase(it) }
-                _statusMessage.value = "Satın alımlar kontrol edildi."
+                val activePurchases = purchases.filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }
+                val hasPack = activePurchases.any { it.products.contains(KiraKanitProducts.REPORT_PACK) }
+                if (!hasPack) {
+                    updateReportPackEntitlement(false)
+                    _statusMessage.value = "Aktif satın alım bulunamadı."
+                } else {
+                    activePurchases.forEach { acknowledgeAndGrant(it) }
+                    _statusMessage.value = "Satın alımlarınız doğrulandı."
+                }
             }
         }
     }
@@ -104,8 +130,15 @@ class PlayBillingManager(context: Context) : PurchasesUpdatedListener {
     override fun onPurchasesUpdated(result: BillingResult, purchases: MutableList<Purchase>?) {
         when (result.responseCode) {
             BillingClient.BillingResponseCode.OK -> {
-                purchases?.forEach { applyPurchase(it) }
-                _statusMessage.value = "Satın alma tamamlandı."
+                purchases?.forEach { purchase ->
+                    when (purchase.purchaseState) {
+                        Purchase.PurchaseState.PURCHASED -> acknowledgeAndGrant(purchase)
+                        Purchase.PurchaseState.PENDING -> {
+                            _statusMessage.value = "Ödemeniz onay bekliyor; onaylandığında özellikler otomatik açılır."
+                        }
+                        else -> Unit
+                    }
+                }
             }
             BillingClient.BillingResponseCode.USER_CANCELED -> {
                 _statusMessage.value = "Satın alma iptal edildi."
@@ -116,19 +149,29 @@ class PlayBillingManager(context: Context) : PurchasesUpdatedListener {
         }
     }
 
-    private fun applyPurchase(purchase: Purchase) {
-        if (purchase.purchaseState != Purchase.PurchaseState.PURCHASED) return
-        if (!purchase.isAcknowledged) {
-            val ack = AcknowledgePurchaseParams.newBuilder()
-                .setPurchaseToken(purchase.purchaseToken)
-                .build()
-            billingClient.acknowledgePurchase(ack) {}
+    private fun acknowledgeAndGrant(purchase: Purchase) {
+        if (!purchase.products.contains(KiraKanitProducts.REPORT_PACK)) return
+        if (purchase.isAcknowledged) {
+            updateReportPackEntitlement(true)
+            _statusMessage.value = "Satın alma tamamlandı; tüm özellikler açıldı."
+            return
         }
-        val current = _entitlement.value
-        _entitlement.value = current.copy(
-            unlockedReportPack = current.unlockedReportPack || purchase.products.contains(KiraKanitProducts.REPORT_PACK),
-            activeAgentSubscription = current.activeAgentSubscription || purchase.products.contains(KiraKanitProducts.AGENT_MONTHLY)
-        )
+        val ack = AcknowledgePurchaseParams.newBuilder()
+            .setPurchaseToken(purchase.purchaseToken)
+            .build()
+        billingClient.acknowledgePurchase(ack) { ackResult ->
+            if (ackResult.responseCode == BillingClient.BillingResponseCode.OK) {
+                updateReportPackEntitlement(true)
+                _statusMessage.value = "Satın alma tamamlandı; tüm özellikler açıldı."
+            } else {
+                _statusMessage.value = "Satın alma onayı sunucuya iletilemedi (kod: ${ackResult.responseCode}); lütfen tekrar deneyin."
+            }
+        }
+    }
+
+    private fun updateReportPackEntitlement(unlocked: Boolean) {
+        prefs.edit().putBoolean("unlocked_report_pack", unlocked).apply()
+        _entitlement.value = _entitlement.value.copy(unlockedReportPack = unlocked)
     }
 
     fun endConnection() {

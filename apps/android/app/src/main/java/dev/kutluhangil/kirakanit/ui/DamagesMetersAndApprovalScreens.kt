@@ -311,29 +311,34 @@ fun ApprovalAndVersionScreen(
                     }
                 }
             } else {
-                OutlinedTextField(value = partyName, onValueChange = { partyName = it }, label = { Text("Karşı taraf adı soyadı") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Doğrulanan e-posta") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = disputeNote, onValueChange = { disputeNote = it }, label = { Text("İtiraz varsa açıklama") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = partyName, onValueChange = { partyName = it }, label = { Text("Karşı taraf adı soyadı (zorunlu)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Karşı taraf e-postası (isteğe bağlı)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = disputeNote, onValueChange = { disputeNote = it }, label = { Text("İtiraz varsa açıklama (en az 3 karakter)") }, modifier = Modifier.fillMaxWidth())
+                val canSubmitLocal = partyName.trim().isNotEmpty()
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(
+                        enabled = canSubmitLocal,
                         onClick = {
-                            onApproveOrDispute(
-                                partyName.ifBlank { "Karşı Taraf" },
-                                email.ifBlank { "onay@ornek.tr" },
-                                "approved",
-                                null
-                            )
+                            val trimmedEmail = email.trim()
+                            val contact = if (trimmedEmail.contains("@") && trimmedEmail.contains(".")) {
+                                trimmedEmail.lowercase()
+                            } else {
+                                "Yüz yüze cihaz onayı (e-posta OTP yok)"
+                            }
+                            onApproveOrDispute(partyName.trim(), contact, "approved", null)
                         },
                         modifier = Modifier.weight(1f)
-                    ) { Text("Onayla ve Kilitle") }
+                    ) { Text("Yüz Yüze Kilitle") }
                     OutlinedButton(
+                        enabled = canSubmitLocal && disputeNote.trim().length >= 3,
                         onClick = {
-                            onApproveOrDispute(
-                                partyName.ifBlank { "Karşı Taraf" },
-                                email.ifBlank { "onay@ornek.tr" },
-                                "disputed",
-                                disputeNote.ifBlank { "İtiraz notu eklendi" }
-                            )
+                            val trimmedEmail = email.trim()
+                            val contact = if (trimmedEmail.contains("@") && trimmedEmail.contains(".")) {
+                                trimmedEmail.lowercase()
+                            } else {
+                                "Yüz yüze cihaz kaydı"
+                            }
+                            onApproveOrDispute(partyName.trim(), contact, "disputed", disputeNote.trim())
                         },
                         modifier = Modifier.weight(1f)
                     ) { Text("İtiraz Ekle") }

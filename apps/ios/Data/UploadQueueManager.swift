@@ -19,6 +19,7 @@ public struct UploadJob: Identifiable, Codable, Equatable, Sendable {
     public var attemptCount: Int
     public var state: UploadJobState
     public var lastError: String?
+    public var lastHttpStatus: Int?
     public var serverReceivedAt: Date?
 
     public init(
@@ -31,6 +32,7 @@ public struct UploadJob: Identifiable, Codable, Equatable, Sendable {
         attemptCount: Int = 0,
         state: UploadJobState = .pending,
         lastError: String? = nil,
+        lastHttpStatus: Int? = nil,
         serverReceivedAt: Date? = nil
     ) {
         self.id = id
@@ -42,6 +44,7 @@ public struct UploadJob: Identifiable, Codable, Equatable, Sendable {
         self.attemptCount = attemptCount
         self.state = state
         self.lastError = lastError
+        self.lastHttpStatus = lastHttpStatus
         self.serverReceivedAt = serverReceivedAt
     }
 }
@@ -151,6 +154,7 @@ public final class UploadQueueManager {
                 jobs[doneIdx].state = .completed
                 jobs[doneIdx].serverReceivedAt = serverTime
                 jobs[doneIdx].lastError = nil
+                jobs[doneIdx].lastHttpStatus = nil
                 let completedJob = jobs[doneIdx]
                 persist()
                 onCompleted?(completedJob, serverTime)
@@ -158,6 +162,9 @@ public final class UploadQueueManager {
                 guard let failIdx = jobs.firstIndex(where: { $0.id == jobId }) else { continue }
                 jobs[failIdx].state = .failed
                 jobs[failIdx].lastError = error.localizedDescription
+                if case let ServerClientError.httpFailure(code, _) = error {
+                    jobs[failIdx].lastHttpStatus = code
+                }
                 if isPermanentError(error) {
                     jobs[failIdx].attemptCount = Self.maxAttempts
                 }

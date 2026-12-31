@@ -276,7 +276,7 @@ fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
                 repository.updateTurkeyDetails(activeReport.id, details)?.let { report = it }
             },
             onApproveOrDispute = { partyName, email, decision, note ->
-                repository.recordApproval(activeReport.id, partyName, decision, note, email, "127.0.0.1")?.let { report = it }
+                repository.recordApproval(activeReport.id, partyName, decision, note, email, "local-device")?.let { report = it }
             },
             onCreateNewVersion = {
                 repository.createNewVersion(activeReport.id)?.let {
@@ -418,47 +418,95 @@ fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
                         )
                     }
                 }
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(KiraKanitSpacing.lg),
-                    horizontalArrangement = Arrangement.spacedBy(KiraKanitSpacing.lg)
-                ) {
+                if (destination == AppDestination.SETTINGS) {
                     Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                        ReportOverviewContent(
+                        SettingsPane(
                             report = activeReport,
-                            allReports = repository.reports,
-                            onSelectReport = { selected ->
-                                report = selected
-                                selectedRoomId = selected.rooms.firstOrNull()?.id ?: ""
+                            cloudClient = cloudClient,
+                            billingStatus = billingStatus,
+                            onOpenPaywall = { showPaywallDialog = true },
+                            onExportPdf = {
+                                val isDemo = activeReport.id == "demo-kadikoy-giris"
+                                if (!entitlement.canExportOrShare(isDemoReport = isDemo)) {
+                                    showPaywallDialog = true
+                                } else {
+                                    runCatching {
+                                        val bytes = AndroidPdfReportExporter.generatePdfBytes(activeReport, context, mediaDir)
+                                        val name = AndroidPdfReportExporter.exportFilename(activeReport, LocalDate.now().toString())
+                                        val pdf = File(context.cacheDir, name)
+                                        pdf.writeBytes(bytes)
+                                        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", pdf)
+                                        val share = Intent(Intent.ACTION_SEND).apply {
+                                            type = "application/pdf"
+                                            putExtra(Intent.EXTRA_STREAM, uri)
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        context.startActivity(Intent.createChooser(share, "PDF Tutanak Paylaş"))
+                                    }
+                                }
                             },
-                            onSelectKindChip = { switchKindChip(it) },
-                            onSelectRoom = { openRoom(it) },
-                            onAddProperty = { showPropertyForm = true },
-                            onAddCustomRoom = { showAddRoomDialog = true },
-                            onOpenApproval = { showApproval = true },
-                            onOpenDamagesAndMeters = { showDamagesAndMeters = true },
-                            onOpenTurkeyDetails = { showTurkeyDetails = true }
-                        )
-                    }
-                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                        val selectedRoom = activeReport.rooms.firstOrNull { it.id == selectedRoomId } ?: activeReport.rooms.first()
-                        val moveInReport = activeReport.basedOnReportId?.let { bid -> repository.reports.firstOrNull { it.id == bid } }
-                            ?: if (activeReport.kind == ReportKind.MOVE_IN) activeReport else null
-                        val moveOutReport = if (activeReport.kind == ReportKind.MOVE_OUT) activeReport
-                            else repository.reports.firstOrNull { it.kind == ReportKind.MOVE_OUT && it.basedOnReportId == activeReport.id }
-                        ComparisonDetailCard(
-                            report = activeReport,
-                            room = selectedRoom,
-                            moveInRoom = moveInReport?.rooms?.firstOrNull { it.name == selectedRoom.name },
-                            moveOutRoom = moveOutReport?.rooms?.firstOrNull { it.name == selectedRoom.name },
-                            mediaDir = mediaDir,
-                            isExpanded = true,
-                            onSelectRoom = { selectedRoomId = it.id },
-                            onStartMoveOut = {
-                                repository.createMoveOutReport(activeReport.id)?.let { report = it }
+                            onSignedIn = {
+                                MediaUploadWorker.schedule(context, wifiOnly = uploadQueue.wifiOnly)
+                            },
+                            onDeleteAll = {
+                                MediaUploadWorker.cancelAll(context)
+                                uploadQueue.clearAll()
+                                repository.deleteAllLocalData()
+                                report = null
                             }
                         )
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(KiraKanitSpacing.lg),
+                        horizontalArrangement = Arrangement.spacedBy(KiraKanitSpacing.lg)
+                    ) {
+                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            if (destination == AppDestination.ROOMS) {
+                                RoomsDirectoryPane(
+                                    report = activeReport,
+                                    onSelectRoom = { openRoom(it) },
+                                    onAddCustomRoom = { showAddRoomDialog = true }
+                                )
+                            } else {
+                                ReportOverviewContent(
+                                    report = activeReport,
+                                    allReports = repository.reports,
+                                    onSelectReport = { selected ->
+                                        report = selected
+                                        selectedRoomId = selected.rooms.firstOrNull()?.id ?: ""
+                                    },
+                                    onSelectKindChip = { switchKindChip(it) },
+                                    onSelectRoom = { openRoom(it) },
+                                    onAddProperty = { showPropertyForm = true },
+                                    onAddCustomRoom = { showAddRoomDialog = true },
+                                    onOpenApproval = { showApproval = true },
+                                    onOpenDamagesAndMeters = { showDamagesAndMeters = true },
+                                    onOpenTurkeyDetails = { showTurkeyDetails = true }
+                                )
+                            }
+                        }
+                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            val selectedRoom = activeReport.rooms.firstOrNull { it.id == selectedRoomId } ?: activeReport.rooms.first()
+                            val moveInReport = activeReport.basedOnReportId?.let { bid -> repository.reports.firstOrNull { it.id == bid } }
+                                ?: if (activeReport.kind == ReportKind.MOVE_IN) activeReport else null
+                            val moveOutReport = if (activeReport.kind == ReportKind.MOVE_OUT) activeReport
+                                else repository.reports.firstOrNull { it.kind == ReportKind.MOVE_OUT && it.basedOnReportId == activeReport.id }
+                            ComparisonDetailCard(
+                                report = activeReport,
+                                room = selectedRoom,
+                                moveInRoom = moveInReport?.rooms?.firstOrNull { it.name == selectedRoom.name },
+                                moveOutRoom = moveOutReport?.rooms?.firstOrNull { it.name == selectedRoom.name },
+                                mediaDir = mediaDir,
+                                isExpanded = true,
+                                onSelectRoom = { selectedRoomId = it.id },
+                                onStartMoveOut = {
+                                    repository.createMoveOutReport(activeReport.id)?.let { report = it }
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -576,7 +624,12 @@ fun KiraKanitRootScreen(isTabletopPosture: Boolean = false) {
                                     }
                                     context.startActivity(Intent.createChooser(share, "PDF Tutanak Paylaş"))
                                 },
+                                onSignedIn = {
+                                    MediaUploadWorker.schedule(context, wifiOnly = uploadQueue.wifiOnly)
+                                },
                                 onDeleteAll = {
+                                    MediaUploadWorker.cancelAll(context)
+                                    uploadQueue.clearAll()
                                     repository.deleteAllLocalData()
                                     report = null
                                 }
@@ -1185,11 +1238,13 @@ private fun SettingsPane(
     billingStatus: String?,
     onOpenPaywall: () -> Unit,
     onExportPdf: () -> Unit,
+    onSignedIn: () -> Unit = {},
     onDeleteAll: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showSignOutConfirm by remember { mutableStateOf(false) }
     var session by remember { mutableStateOf(cloudClient.currentSession()) }
     var email by remember { mutableStateOf("") }
     var otpCode by remember { mutableStateOf("") }
@@ -1221,23 +1276,20 @@ private fun SettingsPane(
         if (session != null) {
             Text("Oturum: ${session!!.email}", style = MaterialTheme.typography.bodyMedium)
             OutlinedButton(
-                onClick = {
-                    cloudClient.signOut()
-                    session = null
-                    authStatus = "Oturum kapatıldı."
-                },
+                onClick = { showSignOutConfirm = true },
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Oturumu kapat") }
         } else {
             OutlinedTextField(
                 value = email,
                 onValueChange = { email = it },
+                enabled = !otpSent,
                 label = { Text("E-posta adresiniz") },
                 modifier = Modifier.fillMaxWidth()
             )
             if (!otpSent) {
                 Button(
-                    enabled = email.contains("@"),
+                    enabled = email.contains("@") && email.contains("."),
                     onClick = {
                         scope.launch {
                             cloudClient.sendEmailOtp(email).onSuccess {
@@ -1256,7 +1308,7 @@ private fun SettingsPane(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Button(
-                    enabled = otpCode.length >= 6,
+                    enabled = otpCode.trim().length >= 6,
                     onClick = {
                         scope.launch {
                             cloudClient.verifyEmailOtp(email, otpCode).onSuccess {
@@ -1264,11 +1316,32 @@ private fun SettingsPane(
                                 otpSent = false
                                 otpCode = ""
                                 authStatus = "Giriş yapıldı: ${it.email}"
+                                onSignedIn()
                             }.onFailure { authStatus = it.message }
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Girişi doğrula") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                cloudClient.sendEmailOtp(email)
+                                    .onSuccess { authStatus = it }
+                                    .onFailure { authStatus = it.message }
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Tekrar gönder") }
+                    OutlinedButton(
+                        onClick = {
+                            otpSent = false
+                            otpCode = ""
+                            authStatus = null
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("E-posta değiştir") }
+                }
             }
         }
         if (authStatus != null) {
@@ -1277,7 +1350,6 @@ private fun SettingsPane(
 
         Spacer(Modifier.height(8.dp))
         Text("Depolama: Önce cihaz (Yerel) · Sunucu: Türkiye (kirakanit.kutluhangil.dev)", style = MaterialTheme.typography.bodyMedium)
-        Text("Veri saklama süresi: Çıkıştan 3 yıl sonra sor", style = MaterialTheme.typography.bodyMedium)
         OutlinedButton(
             onClick = {
                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://kirakanit.kutluhangil.dev/gizlilik"))
@@ -1292,24 +1364,63 @@ private fun SettingsPane(
         )
         Spacer(Modifier.height(8.dp))
         OutlinedButton(onClick = { showDeleteConfirm = true }, modifier = Modifier.fillMaxWidth()) {
-            Text("Hesabı ve yerel kayıtları sil")
+            Text(if (session != null) "Hesabı ve tüm kayıtları kalıcı olarak sil" else "Cihazdaki yerel kayıtları sil")
         }
+    }
+
+    if (showSignOutConfirm) {
+        AlertDialog(
+            onDismissRequest = { showSignOutConfirm = false },
+            title = { Text("Oturumu kapat?") },
+            text = { Text("Başka bir hesapla karışmaması için oturum sunucuda sonlandırılır, bekleyen yüklemeler ve cihazdaki yerel kayıtlar temizlenir.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        cloudClient.signOutRemote()
+                        session = null
+                        onDeleteAll()
+                        authStatus = "Oturum kapatıldı ve cihaz temizlendi."
+                        showSignOutConfirm = false
+                    }
+                }) { Text("Oturumu kapat") }
+            },
+            dismissButton = { TextButton(onClick = { showSignOutConfirm = false }) { Text("Vazgeç") } }
+        )
     }
 
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("Tüm kayıtlar silinsin mi?") },
-            text = { Text("Cihazdaki tüm tutanaklar silinir. Bulut hesabınız açıksa sunucu kayıtları da kalıcı olarak kaldırılır.") },
+            title = { Text(if (session != null) "Hesap ve tüm kayıtlar silinsin mi?" else "Yerel kayıtlar silinsin mi?") },
+            text = {
+                Text(
+                    if (session != null) {
+                        "Sunucudaki hesabınız, tüm fotoğraf/videolarınız ve cihazdaki yerel tutanaklar kalıcı olarak silinir."
+                    } else {
+                        "Cihazdaki tüm yerel tutanaklar silinir. Sunucu verilerinizi silmek için önce giriş yapın."
+                    }
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     scope.launch {
-                        cloudClient.deleteCloudAccount()
-                        session = null
-                        onDeleteAll()
-                        showDeleteConfirm = false
+                        if (session != null) {
+                            cloudClient.deleteCloudAccount().onSuccess {
+                                session = null
+                                onDeleteAll()
+                                authStatus = "Sunucu hesabı ve tüm kayıtlar kalıcı olarak silindi."
+                                showDeleteConfirm = false
+                            }.onFailure { err ->
+                                authStatus = "Sunucu hesabı silinemedi: ${err.message}"
+                                showDeleteConfirm = false
+                            }
+                        } else {
+                            onDeleteAll()
+                            authStatus = "Yerel kayıtlar silindi."
+                            showDeleteConfirm = false
+                        }
                     }
-                }) { Text("Sil") }
+                }) { Text("Kalıcı olarak sil") }
             },
             dismissButton = { TextButton(onClick = { showDeleteConfirm = false }) { Text("Vazgeç") } }
         )

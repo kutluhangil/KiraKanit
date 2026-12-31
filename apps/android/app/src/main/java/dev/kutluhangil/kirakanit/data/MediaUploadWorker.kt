@@ -34,8 +34,10 @@ class ServerMediaUploader(
             val conn = (endpoint.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 doOutput = true
+                // Stream directly without buffering 50 MB videos in JVM heap
+                setFixedLengthStreamingMode(mediaFile.length())
                 connectTimeout = 15_000
-                readTimeout = 30_000
+                readTimeout = 60_000
                 setRequestProperty("Authorization", "Bearer ${config.accessToken}")
                 setRequestProperty("x-kirakanit-report-id", job.reportId)
                 setRequestProperty("x-kirakanit-filename", mediaFile.name)
@@ -79,6 +81,20 @@ class MediaUploadWorker(
             mediaDir = mediaDir
         )
         queue.processQueue(uploader)
+
+        // Reflect completed uploads in persisted ReportRepository
+        val completed = queue.jobs.filter { it.state == UploadJobState.COMPLETED && !it.serverReceivedAt.isNullOrBlank() }
+        if (completed.isNotEmpty()) {
+            val repo = ReportRepository(
+                storageFile = File(applicationContext.filesDir, "kirakanit-store-v1.json"),
+                mediaDir = mediaDir
+            )
+            completed.forEach { job ->
+                repo.markMediaUploaded(job.reportId, job.mediaId, job.serverReceivedAt ?: "")
+            }
+        }
+
+        // Only retry if retryable jobs remain under MAX_ATTEMPTS
         if (queue.pendingCount > 0) Result.retry() else Result.success()
     }
 
@@ -94,6 +110,10 @@ class MediaUploadWorker(
                 .build()
             WorkManager.getInstance(context)
                 .enqueueUniqueWork(UNIQUE_WORK_NAME, ExistingWorkPolicy.KEEP, req)
+        }
+
+        fun cancelAll(context: Context) {
+            WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK_NAME)
         }
     }
 }

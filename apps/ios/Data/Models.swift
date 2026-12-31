@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import KiraKanitCore
 import Observation
@@ -794,6 +795,62 @@ public final class KiraKanitStore {
         reports[rIdx].manifestSha256 = reports[rIdx].computeCurrentManifest()
         save()
         return record
+    }
+
+    /// Streams video directly from disk and hashes in 256 KB chunks so 60s videos never buffer 50 MB in RAM.
+    @discardableResult
+    public func addCapturedVideoFile(
+        reportId: String,
+        roomId: String,
+        stepKey: String,
+        sourceURL: URL,
+        capturedAt: Date = Date()
+    ) -> MediaRecord? {
+        guard let rIdx = reports.firstIndex(where: { $0.id == reportId }),
+              reports[rIdx].status != .locked,
+              let rmIdx = reports[rIdx].rooms.firstIndex(where: { $0.id == roomId }),
+              FileManager.default.fileExists(atPath: sourceURL.path)
+        else { return nil }
+
+        let mediaId = UUID().uuidString
+        let filename = "\(mediaId).mp4"
+        let dstURL = mediaDirectoryURL.appendingPathComponent(filename)
+        do {
+            try FileManager.default.copyItem(at: sourceURL, to: dstURL)
+            try? FileManager.default.setAttributes(
+                [.protectionKey: FileProtectionType.completeUnlessOpen],
+                ofItemAtPath: dstURL.path
+            )
+            let handle = try FileHandle(forReadingFrom: dstURL)
+            defer { try? handle.close() }
+            var hasher = SHA256()
+            while true {
+                let chunk = try handle.read(upToCount: 256 * 1024) ?? Data()
+                if chunk.isEmpty { break }
+                hasher.update(data: chunk)
+            }
+            let sha256 = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+            let record = MediaRecord(
+                id: mediaId,
+                roomId: roomId,
+                stepKey: stepKey,
+                kind: "video",
+                localFilename: filename,
+                sha256: sha256,
+                capturedAtDevice: capturedAt,
+                receivedAtServer: nil,
+                width: 1280,
+                height: 720,
+                uploaded: false
+            )
+            reports[rIdx].rooms[rmIdx].media.append(record)
+            reports[rIdx].manifestSha256 = reports[rIdx].computeCurrentManifest()
+            save()
+            return record
+        } catch {
+            try? FileManager.default.removeItem(at: dstURL)
+            return nil
+        }
     }
 
     public func deleteMedia(reportId: String, roomId: String, mediaId: String) {

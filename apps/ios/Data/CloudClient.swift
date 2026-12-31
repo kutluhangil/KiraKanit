@@ -468,6 +468,11 @@ public enum CloudSyncService {
             store.markMediaUploaded(reportId: job.reportId, mediaId: job.mediaId, serverReceivedAt: serverDate)
         }
 
+        if uploadQueue.jobs.contains(where: { $0.reportId == report.id && $0.lastHttpStatus == 401 }) {
+            authManager.handleUnauthorized()
+            throw ServerClientError.httpFailure(statusCode: 401, message: "")
+        }
+
         let latest = store.reports.first(where: { $0.id == report.id }) ?? report
         let unuploadedCount = latest.rooms.flatMap(\.media).filter { !$0.localFilename.isEmpty && !$0.uploaded }.count
         if unuploadedCount > 0 {

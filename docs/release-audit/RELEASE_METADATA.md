@@ -68,8 +68,9 @@ kira,teslim,tutanak,depozito,kiracı,ev sahibi,anahtar,tahliye,sayaç,emlak,hasa
 
 - **App Preview Video:** Zorunlu değildir (v1.0 için atlanabilir).
 - **Mevcut alfa kanalsız (`hasAlpha: no`) görseller:**
+  - `docs/store/screenshots/iphone-6.9-main.png` (`1320×2868` — **6.9" iPhone zorunlu App Store çözünürlüğü hazır**)
   - `docs/store/screenshots/ipad-pro-13-split.png` (`2064×2752` — iPad Pro 13" uyumlu)
   - `docs/store/screenshots/iphone-18-pro-main.png` (`1206×2622` — 6.3" iPhone Pro)
   - `docs/store/screenshots/iphone-duo-cover.png` (`1398×2034`)
-- **Gerekli Ekran Görüntüsü Eklemesi (App Store Connect 6.9" yuvası):**
-  - `1320×2868` (veya `1290×2796` / `1260×2736`, alfa kanalsız RGB) en az 3–5 ekran: (1) Ana tutanak & oda ilerleme kartı, (2) 6 adımlı rehberli kamera + hayalet kılavuz, (3) Fotoğraf üstü hasar işaretleme, (4) Yan yana giriş/çıkış karşılaştırma, (5) Türkçe PDF tutanak + QR doğrulama.
+- **İsteğe Bağlı Ek 6.9" Ekran Görüntüleri (dönüşüm artışı için önerilen):**
+  - Ana ekran hazır (`iphone-6.9-main.png`); ek olarak rehberli kamera, hasar işaretleme, yan yana karşılaştırma ve PDF önizleme ekranları `1320×2868` olarak eklenebilir.
