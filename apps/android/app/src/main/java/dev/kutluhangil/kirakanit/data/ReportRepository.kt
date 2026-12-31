@@ -10,6 +10,9 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.time.Instant
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.UUID
 
 class ReportRepository(
@@ -26,8 +29,14 @@ class ReportRepository(
         if (file != null && file.exists()) {
             val loaded = runCatching {
                 json.decodeFromString<List<InspectionReport>>(file.readText(Charsets.UTF_8))
-            }.getOrNull()
-            if (!loaded.isNullOrEmpty()) return loaded.toMutableList()
+            }
+            if (loaded.isSuccess) {
+                return loaded.getOrThrow().toMutableList()
+            } else {
+                val backup = File(file.parentFile, "kirakanit-store-corrupt-${System.currentTimeMillis()}.json")
+                runCatching { file.copyTo(backup, overwrite = true) }
+                return mutableListOf()
+            }
         }
         return fallback.toMutableList()
     }
@@ -35,15 +44,25 @@ class ReportRepository(
     private fun persist() {
         val file = storageFile ?: return
         file.parentFile?.mkdirs()
-        file.writeText(json.encodeToString(_reports), Charsets.UTF_8)
+        val tmp = File(file.parentFile, "${file.name}.tmp")
+        tmp.writeText(json.encodeToString(_reports), Charsets.UTF_8)
+        if (!tmp.renameTo(file)) {
+            file.writeText(tmp.readText(Charsets.UTF_8), Charsets.UTF_8)
+            tmp.delete()
+        }
     }
 
     fun exportJsonBackup(): String = json.encodeToString(_reports)
 
     fun deleteAllLocalData() {
         _reports.clear()
-        storageFile?.delete()
         mediaDir?.listFiles()?.forEach { it.delete() }
+        persist()
+    }
+
+    private fun todayDisplayTR(): String {
+        val fmt = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.forLanguageTag("tr-TR"))
+        return LocalDate.now().format(fmt)
     }
 
     fun mediaFileFor(media: MediaRecord): File? {
@@ -108,6 +127,7 @@ class ReportRepository(
             kind = ReportKind.MOVE_IN,
             version = 1,
             status = ReportStatus.DRAFT,
+            dateDisplay = todayDisplayTR(),
             parties = parties,
             rooms = rooms,
             fixtures = fixtures.ifEmpty { InspectionReport.defaultFixtures(turkeyDetails.furnished) },
@@ -337,10 +357,32 @@ class ReportRepository(
 
     fun createNewVersion(fromReportId: String): InspectionReport? {
         val source = _reports.firstOrNull { it.id == fromReportId } ?: return null
+        val mediaIdMap = mutableMapOf<String, String>()
+        val clonedParties = source.parties.map { it.copy(id = UUID.randomUUID().toString()) }
+        val clonedRooms = source.rooms.map { srcRoom ->
+            val newRoomId = UUID.randomUUID().toString()
+            val clonedMedia = srcRoom.media.map { m ->
+                val newMediaId = UUID.randomUUID().toString()
+                mediaIdMap[m.id] = newMediaId
+                val srcFile = mediaFileFor(m)
+                if (srcFile != null && mediaDir != null) {
+                    val ext = if (m.kind == "video") "mp4" else "jpg"
+                    runCatching { srcFile.copyTo(File(mediaDir, "$newMediaId.$ext"), overwrite = true) }
+                }
+                m.copy(id = newMediaId, uploaded = false, receivedAtServerIsoUtc = null)
+            }
+            val clonedDamages = srcRoom.damages.map { d ->
+                d.copy(id = UUID.randomUUID().toString(), mediaId = mediaIdMap[d.mediaId] ?: d.mediaId)
+            }
+            srcRoom.copy(id = newRoomId, media = clonedMedia, damages = clonedDamages)
+        }
         val nextBase = source.copy(
             id = UUID.randomUUID().toString(),
             version = source.version + 1,
             status = ReportStatus.DRAFT,
+            dateDisplay = todayDisplayTR(),
+            parties = clonedParties,
+            rooms = clonedRooms,
             approvals = emptyList()
         )
         val next = nextBase.copy(manifestSha256 = nextBase.computeManifestSha256())
@@ -377,6 +419,7 @@ class ReportRepository(
             basedOnReportId = moveIn.id,
             version = 1,
             status = ReportStatus.DRAFT,
+            dateDisplay = todayDisplayTR(),
             parties = moveIn.parties,
             rooms = copiedRooms,
             meters = carriedMeters,

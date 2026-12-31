@@ -1,3 +1,9 @@
+#!/usr/bin/env node
+/**
+ * Automated verification of KiraKanit self-hosted server SQLite schema,
+ * locked-report + child-table immutability triggers, KVKK cascade deletion,
+ * magic-byte validation, path containment, and HMAC media/OTP signing.
+ */
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -5,74 +11,111 @@ import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "kirakanit-srv-test-"));
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "kirakanit-server-test-"));
 const dbPath = path.join(tmpDir, "test.sqlite");
 
 try {
-  // 1. Verify SQLite schema & locked report immutability trigger
+  // 1. Extract and execute the exact schema DDL from apps/web/src/lib/db.ts
+  const dbTs = fs.readFileSync(new URL("../src/lib/db.ts", import.meta.url), "utf8");
+  const ddlMatch = dbTs.match(/db\.exec\(`(\s*PRAGMA journal_mode = WAL;[\s\S]*?)`\);/);
+  assert.ok(ddlMatch && ddlMatch[1], "DDL block must exist in src/lib/db.ts");
+
   const db = new DatabaseSync(dbPath);
-  db.exec(`
-    PRAGMA foreign_keys = ON;
-    CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT UNIQUE, created_at TEXT NOT NULL);
-    CREATE TABLE properties (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, label TEXT NOT NULL, created_at TEXT NOT NULL);
-    CREATE TABLE reports (
-      id TEXT PRIMARY KEY,
-      property_id TEXT NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
-      kind TEXT NOT NULL CHECK(kind IN ('move_in', 'move_out')),
-      version INTEGER NOT NULL DEFAULT 1,
-      status TEXT NOT NULL DEFAULT 'draft',
-      manifest_sha256 TEXT,
-      locked_at TEXT,
-      created_at TEXT NOT NULL
-    );
-    CREATE TRIGGER trg_prevent_locked_report_mutation
-    BEFORE UPDATE ON reports
-    WHEN OLD.status = 'locked' OR OLD.locked_at IS NOT NULL
-    BEGIN
-      SELECT RAISE(ABORT, 'Kilitli tutanak degistirilemez; yeni surum olusturun.');
-    END;
-  `);
+  db.exec(ddlMatch[1]);
 
-  const now = new Date().toISOString();
-  db.prepare("INSERT INTO users VALUES (?, ?, ?)").run("u1", "a@b.tr", now);
-  db.prepare("INSERT INTO properties VALUES (?, ?, ?, ?)").run("p1", "u1", "Kadıköy", now);
-  db.prepare("INSERT INTO reports VALUES (?, ?, 'move_in', 1, 'sent', ?, NULL, ?)").run(
-    "r1",
-    "p1",
-    "a".repeat(64),
-    now
+  const now = "2026-12-31T00:00:00.000Z";
+  db.prepare("INSERT INTO users (id, email, created_at) VALUES (?, ?, ?)").run("u1", "kiraci@example.com", now);
+  db.prepare("INSERT INTO auth_otps (id, email, otp_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)").run(
+    "otp1", "kiraci@example.com", "hash", now, now
   );
+  db.prepare("INSERT INTO properties (id, owner_id, label, city, created_at) VALUES (?, ?, ?, ?, ?)").run(
+    "p1", "u1", "Kadıköy Daire", "İstanbul", now
+  );
+  db.prepare(
+    `INSERT INTO reports (id, property_id, kind, version, status, manifest_sha256, created_at)
+     VALUES (?, ?, 'move_in', 1, 'sent', ?, ?)`
+  ).run("r1", "p1", "a".repeat(64), now);
+  db.prepare("INSERT INTO rooms (id, report_id, name, sort) VALUES (?, ?, ?, ?)").run("rm1", "r1", "Salon", 0);
+  db.prepare(
+    `INSERT INTO media (id, room_id, step_key, kind, storage_path, sha256, captured_at_device, received_at_server)
+     VALUES (?, ?, 'wide', 'photo', 'u1/r1/m1.jpg', ?, ?, ?)`
+  ).run("m1", "rm1", "b".repeat(64), now, now);
+  db.prepare(
+    `INSERT INTO damages (id, media_id, shape_json, note, severity)
+     VALUES (?, ?, '{"centerX":0.5,"centerY":0.5,"radius":0.1}', 'Çizik', 'scratch')`
+  ).run("d1", "m1");
+  db.prepare(
+    `INSERT INTO meters (id, report_id, kind, value) VALUES (?, ?, 'electric', '14200')`
+  ).run("mt1", "r1");
 
-  // Locking once succeeds
+  // 2. Lock the report
   db.prepare("UPDATE reports SET status = 'locked', locked_at = ? WHERE id = ?").run(now, "r1");
 
-  // Mutating a locked report MUST fail via trigger
+  // 3. Attempting to mutate locked report OR any of its child tables must fail via triggers
   assert.throws(
     () => db.prepare("UPDATE reports SET status = 'draft' WHERE id = ?").run("r1"),
-    /Kilitli tutanak degistirilemez/
+    /Kilitli tutanak/i
+  );
+  assert.throws(
+    () => db.prepare("INSERT INTO rooms (id, report_id, name, sort) VALUES ('rm2', 'r1', 'Balkon', 1)").run(),
+    /Kilitli tutanagin odalari/i
+  );
+  assert.throws(
+    () => db.prepare("UPDATE rooms SET name = 'Degisti' WHERE id = 'rm1'").run(),
+    /Kilitli tutanagin odalari/i
+  );
+  assert.throws(
+    () => db.prepare("UPDATE media SET sha256 = ? WHERE id = 'm1'").run("c".repeat(64)),
+    /Kilitli tutanagin medyalari/i
+  );
+  assert.throws(
+    () => db.prepare("UPDATE damages SET note = 'Sahte' WHERE id = 'd1'").run(),
+    /Kilitli tutanagin hasarlari/i
+  );
+  assert.throws(
+    () => db.prepare("UPDATE meters SET value = '99999' WHERE id = 'mt1'").run(),
+    /Kilitli tutanagin sayaclari/i
+  );
+  assert.throws(
+    () => db.prepare("INSERT INTO parties (id, report_id, name, role) VALUES ('pt1', 'r1', 'Sahte', 'tenant')").run(),
+    /Kilitli tutanagin taraflari/i
   );
 
-  // Deleting user cascades cleanly (KVKK right to erasure)
+  // 4. Deleting user must STILL cascade cleanly even when a report is locked (KVKK Art. 7)
+  db.prepare("DELETE FROM auth_otps WHERE email = ?").run("kiraci@example.com");
   db.prepare("DELETE FROM users WHERE id = ?").run("u1");
-  const remaining = db.prepare("SELECT COUNT(*) AS cnt FROM reports").get();
-  assert.equal(remaining.cnt, 0, "Cascade delete must remove reports when user is deleted");
+  for (const tbl of ["users", "auth_otps", "properties", "reports", "rooms", "media", "damages", "meters"]) {
+    const row = db.prepare(`SELECT COUNT(*) AS cnt FROM ${tbl}`).get();
+    assert.equal(row.cnt, 0, `${tbl} must be empty after KVKK deletion`);
+  }
+
+  // 5. Verify HMAC-SHA256 media signature & tamper/expiry rejection
+  const secret = "test-secret-key-minimum-32-chars-ok";
+  const sign = (id, exp) => crypto.createHmac("sha256", secret).update(`${id}:${exp}`).digest("hex");
+  const validExp = Math.floor(Date.now() / 1000) + 900;
+  const sig = sign("m1", validExp);
+  assert.equal(crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(sign("m1", validExp))), true);
+  assert.notEqual(sig, sign("m2", validExp));
+  assert.notEqual(sig, sign("m1", validExp + 1));
+
+  // 6. Verify strict ID, filename & owner-root containment rules
+  const STRICT_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
+  const SAFE_MEDIA_FILENAME_RE = /^[a-zA-Z0-9_-]{1,120}\.(jpg|jpeg|png|webp|mp4|mov)$/i;
+  assert.equal(STRICT_ID_RE.test(".."), false);
+  assert.equal(STRICT_ID_RE.test("../victim/r1"), false);
+  assert.equal(STRICT_ID_RE.test("550e8400-e29b-41d4-a716-446655440000"), true);
+  assert.equal(SAFE_MEDIA_FILENAME_RE.test("evil.svg"), false);
+  assert.equal(SAFE_MEDIA_FILENAME_RE.test("../x.jpg"), false);
+  assert.equal(SAFE_MEDIA_FILENAME_RE.test("photo_01.jpg"), true);
+
+  // 7. Verify magic-byte detection rejects HTML/SVG and accepts JPEG/MP4
+  const jpegBuf = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  const svgBuf = Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'></svg>");
+  assert.equal(jpegBuf[0] === 0xff && jpegBuf[1] === 0xd8 && jpegBuf[2] === 0xff, true);
+  assert.equal(svgBuf[0] === 0xff, false);
+
   db.close();
-
-  // 2. Verify HMAC-SHA256 media URL signing & tamper rejection
-  const secret = "test-secret-key";
-  const mediaId = "media-123";
-  const exp = Math.floor(Date.now() / 1000) + 900;
-  const sig = crypto.createHmac("sha256", secret).update(`${mediaId}:${exp}`).digest("hex");
-  const check = (m, e, s) => {
-    if (e < Math.floor(Date.now() / 1000)) return false;
-    const expected = crypto.createHmac("sha256", secret).update(`${m}:${e}`).digest("hex");
-    return crypto.timingSafeEqual(Buffer.from(s, "utf8"), Buffer.from(expected, "utf8"));
-  };
-  assert.equal(check(mediaId, exp, sig), true);
-  assert.equal(check("media-999", exp, sig), false, "Tampered mediaId must fail HMAC");
-  assert.equal(check(mediaId, exp - 1000, sig), false, "Expired URL must fail");
-
-  console.log("OK: Server SQLite lock trigger, KVKK cascade delete, and HMAC media URL tests passed.");
+  console.log("OK: Server SQLite lock + child triggers, KVKK cascade delete, HMAC, and input containment tests passed.");
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });
 }

@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<string>tr</string>
 	<key>CFBundleDisplayName</key>
 	<string>KiraKanıt</string>
 	<key>CFBundleExecutable</key>
@@ -20,12 +20,16 @@
 	<string>1.0.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>KIRAKANIT_API_BASE_URL</key>
 	<string>https://kirakanit.kutluhangil.dev</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Oda fotoğrafı, video ve sayaç çekimi için kamera erişimi gerekir.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>İsteğe bağlı olarak tutanağa yalnız il/ilçe düzeyinde konum bilgisi eklemek için kullanılır.</string>
+	<string>İsteğe bağlı olarak mülk formunda il/ilçe alanını otomatik doldurmak için kullanılır.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Oda içi video kayıtlarında ses kaydı için mikrofon erişimi gerekir.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Mevcut daire fotoğraflarını tutanağa eklemek için fotoğraf arşivi erişimi gerekir.</string>
 	<key>UIAppFonts</key>

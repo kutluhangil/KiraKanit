@@ -547,6 +547,7 @@ public final class KiraKanitStore {
     public var selectedReportId: String?
     public var selectedRoomId: String?
     public var hasCompletedOnboarding: Bool
+    public var recoveryErrorMessage: String?
     private let storageURL: URL?
 
     public var activeReport: InspectionReport? {
@@ -558,15 +559,30 @@ public final class KiraKanitStore {
 
     public init(storageURL: URL? = nil, loadDemoIfEmpty: Bool = true) {
         self.storageURL = storageURL
-        if let url = storageURL,
-           let data = try? Data(contentsOf: url),
-           let decoded = try? JSONDecoder().decode(PersistedState.self, from: data),
-           !decoded.reports.isEmpty {
-            self.reports = decoded.reports
-            self.selectedReportId = decoded.selectedReportId ?? decoded.reports.first?.id
-            self.selectedRoomId = decoded.reports.first?.rooms.first?.id
-            self.hasCompletedOnboarding = decoded.hasCompletedOnboarding
-        } else if loadDemoIfEmpty {
+        if let url = storageURL, FileManager.default.fileExists(atPath: url.path) {
+            if let data = try? Data(contentsOf: url),
+               let decoded = try? JSONDecoder().decode(PersistedState.self, from: data) {
+                self.reports = decoded.reports
+                let resolvedReportId = decoded.selectedReportId ?? decoded.reports.first?.id
+                self.selectedReportId = resolvedReportId
+                self.selectedRoomId = decoded.reports.first(where: { $0.id == resolvedReportId })?.rooms.first?.id
+                    ?? decoded.reports.first?.rooms.first?.id
+                self.hasCompletedOnboarding = decoded.hasCompletedOnboarding
+                return
+            } else {
+                // Never silently overwrite corrupt user data: back up the file and surface an alert.
+                let backupName = "kirakanit-store-corrupt-\(Int(Date().timeIntervalSince1970)).json"
+                let backupURL = url.deletingLastPathComponent().appendingPathComponent(backupName)
+                try? FileManager.default.copyItem(at: url, to: backupURL)
+                self.reports = []
+                self.selectedReportId = nil
+                self.selectedRoomId = nil
+                self.hasCompletedOnboarding = true
+                self.recoveryErrorMessage = "Yerel tutanak dosyası okunamadı. Orijinal dosya cihazda yedeklendi (\(backupName))."
+                return
+            }
+        }
+        if loadDemoIfEmpty {
             let demo = KiraKanitStore.makeDemoReport()
             self.reports = [demo]
             self.selectedReportId = demo.id
@@ -578,6 +594,16 @@ public final class KiraKanitStore {
             self.selectedRoomId = nil
             self.hasCompletedOnboarding = false
         }
+    }
+
+    public func loadDemoReport() {
+        let demo = KiraKanitStore.makeDemoReport()
+        reports.removeAll { $0.id == demo.id }
+        reports.insert(demo, at: 0)
+        selectedReportId = demo.id
+        selectedRoomId = demo.rooms.first(where: { $0.name == "Mutfak" })?.id ?? demo.rooms.first?.id
+        hasCompletedOnboarding = true
+        save()
     }
 
     public static func defaultStorageURL() -> URL {
@@ -615,14 +641,42 @@ public final class KiraKanitStore {
         reports = []
         selectedReportId = nil
         selectedRoomId = nil
-        if let url = storageURL {
-            try? FileManager.default.removeItem(at: url)
-        }
+        recoveryErrorMessage = nil
+        MediaThumbnailCache.shared.removeAll()
         if let files = try? FileManager.default.contentsOfDirectory(at: mediaDirectoryURL, includingPropertiesForKeys: nil) {
             for f in files {
                 try? FileManager.default.removeItem(at: f)
             }
         }
+        // Persist an empty initialized state so relaunch does NOT resurrect the fake demo report.
+        hasCompletedOnboarding = true
+        save()
+    }
+
+    public func deleteReport(id: String) {
+        guard let idx = reports.firstIndex(where: { $0.id == id }) else { return }
+        let removed = reports.remove(at: idx)
+        let remainingFilenames = Set(reports.flatMap { $0.rooms.flatMap { $0.media.map(\.localFilename) } })
+        for room in removed.rooms {
+            for media in room.media where !media.localFilename.isEmpty && !remainingFilenames.contains(media.localFilename) {
+                try? FileManager.default.removeItem(at: mediaDirectoryURL.appendingPathComponent(media.localFilename))
+            }
+        }
+        MediaThumbnailCache.shared.removeAll()
+        if selectedReportId == id {
+            selectedReportId = reports.first?.id
+            selectedRoomId = reports.first?.rooms.first?.id
+        }
+        save()
+    }
+
+    public func markReportSent(reportId: String, manifestSha256: String) {
+        guard let rIdx = reports.firstIndex(where: { $0.id == reportId }),
+              reports[rIdx].status != .locked
+        else { return }
+        reports[rIdx].status = .sent
+        reports[rIdx].manifestSha256 = manifestSha256
+        save()
     }
 
     public var mediaDirectoryURL: URL {
@@ -714,7 +768,14 @@ public final class KiraKanitStore {
         let mediaId = UUID().uuidString
         let filename = "\(mediaId).\(ext)"
         let fileURL = mediaDirectoryURL.appendingPathComponent(filename)
-        try? rawBytes.write(to: fileURL, options: .atomic)
+        try? rawBytes.write(to: fileURL, options: [.atomic, .completeFileProtectionUnlessOpen])
+
+        let dims: (width: Int, height: Int)
+        if kind == "photo" && width == 1200 && height == 900 {
+            dims = MediaThumbnailCache.extractImageDimensions(from: rawBytes)
+        } else {
+            dims = (width, height)
+        }
 
         let record = MediaRecord(
             id: mediaId,
@@ -725,8 +786,8 @@ public final class KiraKanitStore {
             sha256: sha256,
             capturedAtDevice: capturedAt,
             receivedAtServer: nil,
-            width: width,
-            height: height,
+            width: dims.width,
+            height: dims.height,
             uploaded: false
         )
         reports[rIdx].rooms[rmIdx].media.append(record)
@@ -740,14 +801,27 @@ public final class KiraKanitStore {
               reports[rIdx].status != .locked,
               let rmIdx = reports[rIdx].rooms.firstIndex(where: { $0.id == roomId })
         else { return }
-        if let media = reports[rIdx].rooms[rmIdx].media.first(where: { $0.id == mediaId }),
-           !media.localFilename.isEmpty {
-            try? FileManager.default.removeItem(at: mediaDirectoryURL.appendingPathComponent(media.localFilename))
-        }
+        let removedFilename = reports[rIdx].rooms[rmIdx].media.first(where: { $0.id == mediaId })?.localFilename ?? ""
         reports[rIdx].rooms[rmIdx].media.removeAll { $0.id == mediaId }
         reports[rIdx].rooms[rmIdx].damages.removeAll { $0.mediaId == mediaId }
+        if !removedFilename.isEmpty {
+            let stillReferenced = reports.contains { rep in
+                rep.rooms.contains { rm in
+                    rm.media.contains { $0.localFilename == removedFilename }
+                }
+            }
+            if !stillReferenced {
+                try? FileManager.default.removeItem(at: mediaDirectoryURL.appendingPathComponent(removedFilename))
+            }
+        }
         reports[rIdx].manifestSha256 = reports[rIdx].computeCurrentManifest()
         save()
+    }
+
+    public func mediaFileURL(filename: String) -> URL? {
+        guard !filename.isEmpty else { return nil }
+        let url = mediaDirectoryURL.appendingPathComponent(filename)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
     public func loadMediaData(filename: String) -> Data? {
@@ -892,6 +966,71 @@ public final class KiraKanitStore {
     @discardableResult
     public func createNewVersion(fromReportId: String) -> InspectionReport? {
         guard let source = reports.first(where: { $0.id == fromReportId }) else { return nil }
+        var mediaIdMap: [String: String] = [:]
+
+        let clonedParties = source.parties.map {
+            PartyMember(id: UUID().uuidString, name: $0.name, role: $0.role, contactHint: $0.contactHint)
+        }
+        let clonedRooms: [RoomRecord] = source.rooms.map { srcRoom in
+            let newRoomId = UUID().uuidString
+            let clonedMedia: [MediaRecord] = srcRoom.media.map { srcMedia in
+                let newMediaId = UUID().uuidString
+                mediaIdMap[srcMedia.id] = newMediaId
+                var newFilename = ""
+                if !srcMedia.localFilename.isEmpty {
+                    let ext = (srcMedia.localFilename as NSString).pathExtension
+                    let candidate = "\(newMediaId).\(ext.isEmpty ? "jpg" : ext)"
+                    let srcURL = mediaDirectoryURL.appendingPathComponent(srcMedia.localFilename)
+                    let dstURL = mediaDirectoryURL.appendingPathComponent(candidate)
+                    if FileManager.default.fileExists(atPath: srcURL.path),
+                       (try? FileManager.default.copyItem(at: srcURL, to: dstURL)) != nil {
+                        newFilename = candidate
+                    }
+                }
+                return MediaRecord(
+                    id: newMediaId,
+                    roomId: newRoomId,
+                    stepKey: srcMedia.stepKey,
+                    kind: srcMedia.kind,
+                    localFilename: newFilename,
+                    sha256: srcMedia.sha256,
+                    capturedAtDevice: srcMedia.capturedAtDevice,
+                    receivedAtServer: nil,
+                    width: srcMedia.width,
+                    height: srcMedia.height,
+                    uploaded: false
+                )
+            }
+            let clonedDamages: [DamageRecord] = srcRoom.damages.map { srcDmg in
+                DamageRecord(
+                    id: UUID().uuidString,
+                    mediaId: mediaIdMap[srcDmg.mediaId] ?? srcDmg.mediaId,
+                    circle: srcDmg.circle,
+                    note: srcDmg.note,
+                    severity: srcDmg.severity,
+                    existedAtMoveIn: srcDmg.existedAtMoveIn
+                )
+            }
+            return RoomRecord(
+                id: newRoomId,
+                name: srcRoom.name,
+                sort: srcRoom.sort,
+                isMetersArea: srcRoom.isMetersArea,
+                media: clonedMedia,
+                damages: clonedDamages
+            )
+        }
+        let clonedMeters = source.meters.map {
+            MeterReading(
+                id: UUID().uuidString,
+                kind: $0.kind,
+                value: $0.value,
+                subscriberNo: $0.subscriberNo,
+                mediaId: $0.mediaId.flatMap { mediaIdMap[$0] },
+                ocrConfirmed: $0.ocrConfirmed
+            )
+        }
+
         var next = InspectionReport(
             id: UUID().uuidString,
             propertyId: source.propertyId,
@@ -906,9 +1045,9 @@ public final class KiraKanitStore {
             manifestSha256: nil,
             lockedAt: nil,
             createdAt: Date(),
-            parties: source.parties,
-            rooms: source.rooms,
-            meters: source.meters,
+            parties: clonedParties,
+            rooms: clonedRooms,
+            meters: clonedMeters,
             fixtures: source.fixtures,
             keyCount: source.keyCount,
             approvals: [],
@@ -917,6 +1056,7 @@ public final class KiraKanitStore {
         next.manifestSha256 = next.computeCurrentManifest()
         reports.insert(next, at: 0)
         selectedReportId = next.id
+        selectedRoomId = next.rooms.first?.id
         save()
         return next
     }
@@ -1001,7 +1141,7 @@ public final class KiraKanitStore {
             hasCompletedOnboarding: hasCompletedOnboarding
         )
         if let encoded = try? JSONEncoder().encode(payload) {
-            try? encoded.write(to: url, options: .atomic)
+            try? encoded.write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
         }
     }
 

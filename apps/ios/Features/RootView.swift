@@ -36,7 +36,6 @@ public struct RootView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.colorScheme) private var scheme
     @SceneStorage("selectedTab") private var selectedTabRaw: String = AppTab.report.rawValue
-    @State private var showOnboarding: Bool = false
 
     public init(
         store: KiraKanitStore,
@@ -62,7 +61,7 @@ public struct RootView: View {
             if !store.hasCompletedOnboarding {
                 OnboardingView(store: store)
             } else if horizontalSizeClass == .regular {
-                // iPhone Duo inner screen & iPad: 3-column adaptive layout matching Unfolded.dc.html
+                // iPhone Duo inner screen & iPad: 3-column adaptive layout
                 NavigationSplitView {
                     List(AppTab.allCases, selection: Binding<AppTab?>(
                         get: { selectedTab.wrappedValue },
@@ -96,12 +95,17 @@ public struct RootView: View {
                     }
                     Tab(AppTab.rooms.title, systemImage: AppTab.rooms.systemImage, value: AppTab.rooms) {
                         NavigationStack {
-                            RoomsDirectoryView(store: store)
+                            RoomsDirectoryView(
+                                store: store,
+                                purchaseManager: purchaseManager,
+                                authManager: authManager,
+                                uploadQueue: uploadQueue
+                            )
                         }
                     }
                     Tab(AppTab.compare.title, systemImage: AppTab.compare.systemImage, value: AppTab.compare) {
                         NavigationStack {
-                            ComparisonPaneView(store: store)
+                            ComparisonPaneView(store: store, purchaseManager: purchaseManager)
                         }
                     }
                     Tab(AppTab.settings.title, systemImage: AppTab.settings.systemImage, value: AppTab.settings) {
@@ -118,8 +122,13 @@ public struct RootView: View {
                 .tint(KiraKanitTokens.Colors.primary(for: scheme))
             }
         }
-        .sheet(isPresented: $showOnboarding) {
-            OnboardingView(store: store)
+        .alert("Kayıt kurtarma uyarısı", isPresented: Binding(
+            get: { store.recoveryErrorMessage != nil },
+            set: { if !$0 { store.recoveryErrorMessage = nil } }
+        )) {
+            Button("Tamam", role: .cancel) { store.recoveryErrorMessage = nil }
+        } message: {
+            Text(store.recoveryErrorMessage ?? "")
         }
     }
 
@@ -136,10 +145,13 @@ public struct RootView: View {
                     store.selectedRoomId = room.id
                 }
             )
-        case .rooms:
-            RoomsDirectoryView(store: store)
-        case .compare:
-            RoomsDirectoryView(store: store)
+        case .rooms, .compare:
+            RoomsDirectoryView(
+                store: store,
+                purchaseManager: purchaseManager,
+                authManager: authManager,
+                uploadQueue: uploadQueue
+            )
         case .settings:
             SettingsView(
                 store: store,
@@ -154,7 +166,7 @@ public struct RootView: View {
     private func detailColumn(for tab: AppTab) -> some View {
         switch tab {
         case .report, .compare, .rooms:
-            ComparisonPaneView(store: store)
+            ComparisonPaneView(store: store, purchaseManager: purchaseManager)
         case .settings:
             PrivacyLegalSummaryPane()
         }

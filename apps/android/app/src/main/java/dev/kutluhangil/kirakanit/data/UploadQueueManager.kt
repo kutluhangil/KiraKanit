@@ -31,6 +31,10 @@ fun interface MediaUploadTransport {
 }
 
 class UploadQueueManager(private val stateFile: File? = null) {
+    companion object {
+        const val MAX_ATTEMPTS = 5
+    }
+
     private val json = Json { ignoreUnknownKeys = true }
     private val _jobs: MutableList<UploadJob> = loadInitial()
     val jobs: List<UploadJob> get() = _jobs.toList()
@@ -39,9 +43,15 @@ class UploadQueueManager(private val stateFile: File? = null) {
     private fun loadInitial(): MutableList<UploadJob> {
         val file = stateFile ?: return mutableListOf()
         if (file.exists()) {
-            return runCatching {
-                json.decodeFromString<List<UploadJob>>(file.readText(Charsets.UTF_8)).toMutableList()
-            }.getOrDefault(mutableListOf())
+            val loaded = runCatching {
+                json.decodeFromString<List<UploadJob>>(file.readText(Charsets.UTF_8))
+            }.getOrNull()
+            if (loaded != null) {
+                // Recover jobs interrupted mid-upload by crash/process death
+                return loaded.map { job ->
+                    if (job.state == UploadJobState.UPLOADING) job.copy(state = UploadJobState.PENDING) else job
+                }.toMutableList()
+            }
         }
         return mutableListOf()
     }
@@ -52,16 +62,31 @@ class UploadQueueManager(private val stateFile: File? = null) {
         persist()
     }
 
+    fun clearAll() {
+        _jobs.clear()
+        stateFile?.delete()
+    }
+
     fun processQueue(transport: MediaUploadTransport) {
-        for (i in _jobs.indices) {
-            val current = _jobs[i]
-            if (current.state != UploadJobState.PENDING && current.state != UploadJobState.FAILED) continue
+        val targetIds = _jobs
+            .filter {
+                (it.state == UploadJobState.PENDING || it.state == UploadJobState.FAILED) &&
+                    it.attemptCount < MAX_ATTEMPTS
+            }
+            .map { it.id }
+
+        for (jobId in targetIds) {
+            val idx = _jobs.indexOfFirst { it.id == jobId }
+            if (idx < 0) continue
+            val current = _jobs[idx]
             val started = current.copy(state = UploadJobState.UPLOADING, attemptCount = current.attemptCount + 1)
-            _jobs[i] = started
+            _jobs[idx] = started
             persist()
 
             val result = transport.upload(started)
-            _jobs[i] = if (result.isSuccess) {
+            val endIdx = _jobs.indexOfFirst { it.id == jobId }
+            if (endIdx < 0) continue
+            _jobs[endIdx] = if (result.isSuccess) {
                 started.copy(state = UploadJobState.COMPLETED, lastError = null, serverReceivedAt = result.getOrNull())
             } else {
                 started.copy(state = UploadJobState.FAILED, lastError = result.exceptionOrNull()?.message ?: "Ağ hatası")
@@ -70,9 +95,16 @@ class UploadQueueManager(private val stateFile: File? = null) {
         }
     }
 
-    val pendingCount: Int get() = _jobs.count { it.state != UploadJobState.COMPLETED }
+    val pendingCount: Int get() = _jobs.count { it.state != UploadJobState.COMPLETED && it.attemptCount < MAX_ATTEMPTS }
 
     private fun persist() {
-        stateFile?.writeText(json.encodeToString(_jobs), Charsets.UTF_8)
+        val file = stateFile ?: return
+        file.parentFile?.mkdirs()
+        val tmp = File(file.parentFile, "${file.name}.tmp")
+        tmp.writeText(json.encodeToString(_jobs), Charsets.UTF_8)
+        if (!tmp.renameTo(file)) {
+            file.writeText(tmp.readText(Charsets.UTF_8), Charsets.UTF_8)
+            tmp.delete()
+        }
     }
 }

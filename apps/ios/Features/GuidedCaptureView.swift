@@ -1,6 +1,8 @@
+import AVFoundation
 import KiraKanitCore
 import PhotosUI
 import SwiftUI
+import UIKit
 
 public struct GuidedCaptureView: View {
     @Bindable var store: KiraKanitStore
@@ -13,6 +15,7 @@ public struct GuidedCaptureView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var currentStepIndex = 0
     @State private var selectedPhotoItem: PhotosPickerItem?
@@ -20,8 +23,10 @@ public struct GuidedCaptureView: View {
     @State private var captureFeedbackTrigger = 0
     @State private var lastCaptured: MediaRecord?
     @State private var activeCameraMode: CameraCaptureMediaType?
-    @State private var locationProvider = LocationDistrictProvider()
     @State private var showGhostOverlay = true
+    @State private var ghostUIImage: UIImage?
+    @State private var cameraAuthStatus: AVAuthorizationStatus = AVCaptureDevice.authorizationStatus(for: .video)
+    @State private var cameraUnavailableMessage: String?
 
     private let steps = CaptureStep.standardSteps
 
@@ -47,6 +52,14 @@ public struct GuidedCaptureView: View {
 
     private var currentStep: CaptureStep {
         steps[min(max(currentStepIndex, 0), steps.count - 1)]
+    }
+
+    private var isLivePreviewPaused: Bool {
+        activeCameraMode != nil || scenePhase != .active
+    }
+
+    private var isCameraDenied: Bool {
+        cameraAuthStatus == .denied || cameraAuthStatus == .restricted
     }
 
     public var body: some View {
@@ -81,7 +94,7 @@ public struct GuidedCaptureView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     HStack(spacing: 12) {
-                        if ghostImage != nil {
+                        if ghostUIImage != nil {
                             Button {
                                 showGhostOverlay.toggle()
                             } label: {
@@ -111,6 +124,9 @@ public struct GuidedCaptureView: View {
                     selectedPhotoItem = nil
                 }
             }
+            .task(id: "\(room?.name ?? "")-\(currentStep.key)") {
+                await loadGhostThumbnail()
+            }
             .fullScreenCover(isPresented: Binding(
                 get: { activeCameraMode != nil },
                 set: { if !$0 { activeCameraMode = nil } }
@@ -127,10 +143,30 @@ public struct GuidedCaptureView: View {
                     .ignoresSafeArea()
                 }
             }
-            .onAppear {
-                locationProvider.requestDistrictIfPermitted()
+            .alert("Kamera kullanılamıyor", isPresented: Binding(
+                get: { cameraUnavailableMessage != nil },
+                set: { if !$0 { cameraUnavailableMessage = nil } }
+            )) {
+                Button("Tamam", role: .cancel) { cameraUnavailableMessage = nil }
+            } message: {
+                Text(cameraUnavailableMessage ?? "")
             }
         }
+    }
+
+    private func loadGhostThumbnail() async {
+        guard let roomName = room?.name,
+              let report = store.reports.first(where: { $0.id == reportId }),
+              report.kind == .moveOut,
+              let moveIn = store.pairedMoveInReport(for: report),
+              let srcRoom = moveIn.rooms.first(where: { $0.name == roomName }),
+              let srcMedia = srcRoom.media.first(where: { $0.stepKey == currentStep.key }),
+              let url = store.mediaFileURL(filename: srcMedia.localFilename)
+        else {
+            ghostUIImage = nil
+            return
+        }
+        ghostUIImage = await MediaThumbnailCache.shared.loadThumbnail(fileURL: url, maxPixelSize: 1000)
     }
 
     private var stepChip: some View {
@@ -142,17 +178,15 @@ public struct GuidedCaptureView: View {
             .kiraGlassCapsule()
     }
 
-    private var ghostImage: UIImage? {
-        guard let roomName = room?.name,
-              let data = store.ghostOverlayData(forMoveOutReportId: reportId, roomName: roomName, stepKey: currentStep.key)
-        else { return nil }
-        return UIImage(data: data)
-    }
-
     private var viewfinderPane: some View {
         ZStack {
-            if LiveCameraPreviewView.isLiveCameraSupported {
-                LiveCameraPreviewView()
+            if LiveCameraPreviewView.isLiveCameraSupported && !isCameraDenied {
+                LiveCameraPreviewView(
+                    isPaused: isLivePreviewPaused,
+                    onPermissionChanged: { status in
+                        cameraAuthStatus = status
+                    }
+                )
             } else {
                 LinearGradient(
                     colors: [Color(red: 0.06, green: 0.10, blue: 0.18), Color(red: 0.11, green: 0.16, blue: 0.25)],
@@ -161,8 +195,8 @@ public struct GuidedCaptureView: View {
                 )
             }
 
-            // 30% ghost overlay from move-in photo on move-out capture so angles match exactly
-            if showGhostOverlay, let ghost = ghostImage {
+            // 30% ghost overlay from move-in photo on move-out capture so angles match cleanly
+            if showGhostOverlay, let ghost = ghostUIImage {
                 Image(uiImage: ghost)
                     .resizable()
                     .scaledToFill()
@@ -177,24 +211,46 @@ public struct GuidedCaptureView: View {
                 .padding(28)
 
             VStack(spacing: 10) {
-                Image(systemName: stepIcon(for: currentStep.key))
-                    .font(.system(size: 40, weight: .light))
-                    .foregroundStyle(.white.opacity(0.85))
-                Text(currentStep.titleTR)
-                    .font(KiraKanitFont.serif(24, bold: false))
-                    .foregroundStyle(.white)
-                Text(currentStep.guidanceTR)
-                    .font(KiraKanitFont.body(13))
-                    .foregroundStyle(.white.opacity(0.85))
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 36)
-                if showGhostOverlay && ghostImage != nil {
-                    Text("Giriş açısı hayalet kılavuzu açık (%30)")
-                        .font(KiraKanitFont.body(11.5, weight: .semibold))
+                if isCameraDenied {
+                    Image(systemName: "camera.fill")
+                        .font(.system(size: 36, weight: .light))
+                        .foregroundStyle(.white.opacity(0.85))
+                    Text("Kamera izni kapalı")
+                        .font(KiraKanitFont.serif(22, bold: false))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(.black.opacity(0.45), in: Capsule())
+                    Text("Fotoğraf veya video çekmek için Ayarlar'dan kamera iznini açabilir ya da sol alttaki Arşiv düğmesiyle fotoğraf ekleyebilirsiniz.")
+                        .font(KiraKanitFont.body(13))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 36)
+                    Button("Ayarları Aç") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            UIApplication.shared.open(url)
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.white)
+                    .foregroundStyle(.black)
+                } else {
+                    Image(systemName: stepIcon(for: currentStep.key))
+                        .font(.system(size: 40, weight: .light))
+                        .foregroundStyle(.white.opacity(0.85))
+                    Text(currentStep.titleTR)
+                        .font(KiraKanitFont.serif(24, bold: false))
+                        .foregroundStyle(.white)
+                    Text(currentStep.guidanceTR)
+                        .font(KiraKanitFont.body(13))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 36)
+                    if showGhostOverlay && ghostUIImage != nil {
+                        Text("Giriş açısı hayalet kılavuzu açık (%30)")
+                            .font(KiraKanitFont.body(11.5, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(.black.opacity(0.45), in: Capsule())
+                    }
                 }
             }
         }
@@ -295,11 +351,12 @@ public struct GuidedCaptureView: View {
                             )
                             .foregroundStyle(
                                 idx == currentStepIndex
-                                    ? .white
+                                    ? KiraKanitTokens.Colors.onPrimary(for: scheme)
                                     : KiraKanitTokens.Colors.ink(for: scheme)
                             )
                         }
                         .buttonStyle(.plain)
+                        .frame(minHeight: 44)
                     }
                 }
                 .padding(.horizontal, 20)
@@ -314,7 +371,7 @@ public struct GuidedCaptureView: View {
                 } label: {
                     Label("Bu adımı çek", systemImage: "camera.fill")
                         .font(KiraKanitFont.body(15, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(KiraKanitTokens.Colors.onPrimary(for: scheme))
                         .frame(maxWidth: .infinity, minHeight: 48)
                         .background(KiraKanitTokens.Colors.primary(for: scheme), in: RoundedRectangle(cornerRadius: 14))
                 }
@@ -362,17 +419,24 @@ public struct GuidedCaptureView: View {
     }
 
     private func triggerCapture(mode: CameraCaptureMediaType) {
+        if isCameraDenied {
+            cameraUnavailableMessage = "Kamera erişimi kapalı. Ayarlar'dan izin verebilir veya Arşiv düğmesiyle fotoğraf ekleyebilirsiniz."
+            return
+        }
         if CameraPickerView.isCameraAvailable {
             activeCameraMode = mode
         } else {
-            // Simulator fallback (no camera hardware): record deterministic original bytes
+            #if targetEnvironment(simulator)
             let bytes = PdfReportGenerator.makeSyntheticJpeg(
                 width: 800,
                 height: 600,
                 seed: Int.random(in: 1...9999),
                 quality: 0.78
             )
-            recordPhoto(rawBytes: bytes, kind: mode == .video ? "video" : "photo")
+            recordPhoto(rawBytes: bytes, kind: "photo")
+            #else
+            cameraUnavailableMessage = "Bu cihazda kamera kullanılamıyor. Fotoğraf eklemek için Arşiv düğmesini kullanın."
+            #endif
         }
     }
 
@@ -386,22 +450,17 @@ public struct GuidedCaptureView: View {
         ) {
             lastCaptured = saved
             captureFeedbackTrigger += 1
-            if let district = locationProvider.cityDistrictSummary,
-               !district.isEmpty,
-               let rIdx = store.reports.firstIndex(where: { $0.id == reportId }),
-               store.reports[rIdx].city.isEmpty {
-                store.reports[rIdx].city = district
-                store.save()
-            }
             if let queue = uploadQueue {
-                queue.enqueue(reportId: reportId, media: saved)
+                let ownerId = authManager?.session?.userId
+                queue.enqueue(reportId: reportId, media: saved, ownerUserId: ownerId)
                 if let session = authManager?.session {
                     let transport = ServerMediaTransport(
                         accessToken: session.accessToken,
-                        mediaDirectoryURL: store.mediaDirectoryURL
+                        mediaDirectoryURL: store.mediaDirectoryURL,
+                        wifiOnly: queue.wifiOnly
                     )
                     Task {
-                        await queue.processQueue(using: transport) { job, serverDate in
+                        await queue.processQueue(using: transport, currentUserId: session.userId) { job, serverDate in
                             store.markMediaUploaded(reportId: job.reportId, mediaId: job.mediaId, serverReceivedAt: serverDate)
                         }
                     }

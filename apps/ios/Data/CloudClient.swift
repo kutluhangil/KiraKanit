@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import KiraKanitCore
 import Observation
@@ -17,9 +18,15 @@ public struct KiraKanitServerConfig: Sendable {
         let raw = env["KIRAKANIT_API_BASE_URL"]
             ?? (info?["KIRAKANIT_API_BASE_URL"] as? String)
             ?? defaultBaseURLString
-        let url = URL(string: raw.trimmingCharacters(in: .whitespacesAndNewlines))
-            ?? URL(string: defaultBaseURLString)!
-        return KiraKanitServerConfig(baseURL: url)
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let parsed = URL(string: trimmed), parsed.scheme?.lowercased() == "https" {
+            return KiraKanitServerConfig(baseURL: parsed)
+        }
+        var comps = URLComponents()
+        comps.scheme = "https"
+        comps.host = "kirakanit.kutluhangil.dev"
+        let fallback = comps.url ?? URL(fileURLWithPath: "/")
+        return KiraKanitServerConfig(baseURL: fallback)
     }
 }
 
@@ -38,9 +45,20 @@ public struct CloudSession: Codable, Equatable, Sendable {
 public enum KeychainSessionStore {
     private static let service = "dev.kutluhangil.kirakanit.auth"
     private static let account = "server-session-v1"
+    private static let launchedBeforeKey = "dev.kutluhangil.kirakanit.hasLaunchedBefore"
 
-    public static func save(_ session: CloudSession) {
-        guard let data = try? JSONEncoder().encode(session) else { return }
+    /// Ensures Keychain items left over from a prior uninstall do not silently re-authenticate on a clean install.
+    public static func clearIfCleanInstall() {
+        let defaults = UserDefaults.standard
+        if !defaults.bool(forKey: launchedBeforeKey) {
+            clear()
+            defaults.set(true, forKey: launchedBeforeKey)
+        }
+    }
+
+    @discardableResult
+    public static func save(_ session: CloudSession) -> Bool {
+        guard let data = try? JSONEncoder().encode(session) else { return false }
         let query: [CFString: Any] = [
             kSecClass: kSecClassGenericPassword,
             kSecAttrService: service,
@@ -50,7 +68,8 @@ public enum KeychainSessionStore {
         var attrs = query
         attrs[kSecValueData] = data
         attrs[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(attrs as CFDictionary, nil)
+        let status = SecItemAdd(attrs as CFDictionary, nil)
+        return status == errSecSuccess
     }
 
     public static func load() -> CloudSession? {
@@ -81,15 +100,49 @@ public enum ServerClientError: Error, LocalizedError {
     case notSignedIn
     case missingLocalFile
     case demoReportNotSyncable
+    case incompleteUploads(failedCount: Int)
     case httpFailure(statusCode: Int, message: String)
 
     public var errorDescription: String? {
         switch self {
-        case .notSignedIn: return "Web onay paylaşımı için Ayarlar'dan e-posta kodu veya Apple ile giriş yapın."
-        case .missingLocalFile: return "Yerel medya dosyası bulunamadı."
-        case .demoReportNotSyncable: return "Örnek tutanak yalnızca önizleme içindir; gerçek paylaşım için kendi mülkünüzü ekleyin."
-        case .httpFailure(let code, let msg): return "Sunucu hatası (\(code)): \(msg)"
+        case .notSignedIn:
+            return "Web onay paylaşımı için Ayarlar'dan e-posta kodu veya Apple ile giriş yapın."
+        case .missingLocalFile:
+            return "Yerel medya dosyası bulunamadı."
+        case .demoReportNotSyncable:
+            return "Örnek tutanak yalnızca önizleme içindir; gerçek paylaşım için kendi mülkünüzü ekleyin."
+        case .incompleteUploads(let count):
+            return "\(count) medya dosyası sunucuya yüklenemedi. İnternet bağlantınızı kontrol edip tekrar deneyin."
+        case .httpFailure(let code, let msg):
+            if code == 401 {
+                return "Oturum süreniz doldu; lütfen Ayarlar'dan tekrar giriş yapın."
+            }
+            return msg.isEmpty ? "Sunucu hatası (\(code))." : msg
         }
+    }
+}
+
+public enum EmailValidation {
+    public static func isValid(_ raw: String) -> Bool {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count <= 254, !trimmed.contains(" ") else { return false }
+        let parts = trimmed.split(separator: "@", omittingEmptySubsequences: false)
+        guard parts.count == 2, !parts[0].isEmpty, parts[1].contains(".") else { return false }
+        let domainParts = parts[1].split(separator: ".", omittingEmptySubsequences: false)
+        return domainParts.allSatisfy { !$0.isEmpty } && (domainParts.last?.count ?? 0) >= 2
+    }
+}
+
+public enum AppleNonceHelper {
+    public static func randomNonceString(length: Int = 32) -> String {
+        var bytes = [UInt8](repeating: 0, count: length)
+        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        return bytes.map { String(format: "%02x", $0) }.joined()
+    }
+
+    public static func sha256(_ input: String) -> String {
+        let digest = SHA256.hash(data: Data(input.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
     }
 }
 
@@ -115,15 +168,33 @@ public final class CloudAuthManager {
 
     public var isSignedIn: Bool { session != nil }
 
-    public init() {
+    private static let apiSession: URLSession = {
+        let cfg = URLSessionConfiguration.default
+        cfg.timeoutIntervalForRequest = 30
+        cfg.timeoutIntervalForResource = 60
+        cfg.waitsForConnectivity = false
+        return URLSession(configuration: cfg)
+    }()
+
+    public init(checkCleanInstall: Bool = true) {
+        if checkCleanInstall {
+            KeychainSessionStore.clearIfCleanInstall()
+        }
         self.session = KeychainSessionStore.load()
     }
 
-    public func sendEmailOtp(email: String) async {
+    public func handleUnauthorized() {
+        session = nil
+        KeychainSessionStore.clear()
+        statusMessage = "Oturum süreniz doldu; lütfen tekrar giriş yapın."
+    }
+
+    @discardableResult
+    public func sendEmailOtp(email: String) async -> Bool {
         let cleaned = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard cleaned.contains("@") else {
+        guard EmailValidation.isValid(cleaned) else {
             statusMessage = "Geçerli bir e-posta adresi girin."
-            return
+            return false
         }
         isBusy = true
         defer { isBusy = false }
@@ -133,22 +204,28 @@ public final class CloudAuthManager {
             req.httpMethod = "POST"
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try JSONSerialization.data(withJSONObject: ["email": cleaned])
-            let (data, response) = try await URLSession.shared.data(for: req)
+            let (data, response) = try await Self.apiSession.data(for: req)
             guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
                 let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-                let msg = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error
-                    ?? String(data: data, encoding: .utf8) ?? ""
+                let msg = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error ?? ""
                 throw ServerClientError.httpFailure(statusCode: code, message: msg)
             }
-            statusMessage = "Tek kullanımlık giriş kodu e-postanıza gönderildi."
+            statusMessage = "Tek kullanımlık giriş kodu e-postanıza gönderildi (10 dk geçerli)."
+            return true
         } catch {
             statusMessage = error.localizedDescription
+            return false
         }
     }
 
-    public func verifyEmailOtp(email: String, code: String) async {
+    @discardableResult
+    public func verifyEmailOtp(email: String, code: String) async -> Bool {
         let cleaned = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let trimmedCode = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard EmailValidation.isValid(cleaned), trimmedCode.count == 6 else {
+            statusMessage = "E-posta ve 6 haneli doğrulama kodu gerekli."
+            return false
+        }
         isBusy = true
         defer { isBusy = false }
         do {
@@ -160,11 +237,10 @@ public final class CloudAuthManager {
                 "email": cleaned,
                 "code": trimmedCode
             ])
-            let (data, response) = try await URLSession.shared.data(for: req)
+            let (data, response) = try await Self.apiSession.data(for: req)
             guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-                let msg = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error
-                    ?? String(data: data, encoding: .utf8) ?? ""
+                let msg = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error ?? ""
                 throw ServerClientError.httpFailure(statusCode: status, message: msg)
             }
             let decoded = try JSONDecoder().decode(AuthResponse.self, from: data)
@@ -176,12 +252,15 @@ public final class CloudAuthManager {
             session = newSession
             KeychainSessionStore.save(newSession)
             statusMessage = "Giriş yapıldı: \(newSession.email)"
+            return true
         } catch {
             statusMessage = error.localizedDescription
+            return false
         }
     }
 
-    public func signInWithApple(idToken: String) async {
+    @discardableResult
+    public func signInWithApple(idToken: String, rawNonce: String?, authorizationCode: String?) async -> Bool {
         isBusy = true
         defer { isBusy = false }
         do {
@@ -189,12 +268,14 @@ public final class CloudAuthManager {
             var req = URLRequest(url: config.baseURL.appendingPathComponent("api/v1/auth/apple"))
             req.httpMethod = "POST"
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            req.httpBody = try JSONSerialization.data(withJSONObject: ["id_token": idToken])
-            let (data, response) = try await URLSession.shared.data(for: req)
+            var payload: [String: Any] = ["id_token": idToken]
+            if let rawNonce { payload["nonce"] = rawNonce }
+            if let authorizationCode { payload["authorization_code"] = authorizationCode }
+            req.httpBody = try JSONSerialization.data(withJSONObject: payload)
+            let (data, response) = try await Self.apiSession.data(for: req)
             guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-                let msg = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error
-                    ?? String(data: data, encoding: .utf8) ?? ""
+                let msg = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error ?? ""
                 throw ServerClientError.httpFailure(statusCode: status, message: msg)
             }
             let decoded = try JSONDecoder().decode(AuthResponse.self, from: data)
@@ -206,20 +287,34 @@ public final class CloudAuthManager {
             session = newSession
             KeychainSessionStore.save(newSession)
             statusMessage = "Apple ile giriş yapıldı."
+            return true
         } catch {
             statusMessage = error.localizedDescription
+            return false
         }
     }
 
-    public func signOut() {
+    public func signOut() async {
+        let token = session?.accessToken
         session = nil
         KeychainSessionStore.clear()
         statusMessage = "Oturum kapatıldı."
+
+        // Best-effort server-side session revocation
+        if let token {
+            let config = KiraKanitServerConfig.current()
+            var req = URLRequest(url: config.baseURL.appendingPathComponent("api/v1/auth/logout"))
+            req.httpMethod = "POST"
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            _ = try? await Self.apiSession.data(for: req)
+        }
     }
 
+    /// Deletes cloud account and server media. Returns `false` if the user is signed in and
+    /// server deletion fails (caller MUST NOT silently destroy local records when cloud deletion fails).
     public func deleteCloudAccount() async -> Bool {
         guard let current = session else {
-            signOut()
             return true
         }
         isBusy = true
@@ -230,18 +325,21 @@ public final class CloudAuthManager {
             req.httpMethod = "POST"
             req.setValue("Bearer \(current.accessToken)", forHTTPHeaderField: "Authorization")
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            let (data, response) = try await URLSession.shared.data(for: req)
+            let (data, response) = try await Self.apiSession.data(for: req)
             guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-                let msg = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error
-                    ?? String(data: data, encoding: .utf8) ?? ""
+                if status == 401 {
+                    handleUnauthorized()
+                }
+                let msg = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error ?? ""
                 throw ServerClientError.httpFailure(statusCode: status, message: msg)
             }
-            signOut()
+            session = nil
+            KeychainSessionStore.clear()
             statusMessage = "Sunucu hesabı ve tüm kayıtlar kalıcı olarak silindi."
             return true
         } catch {
-            statusMessage = error.localizedDescription
+            statusMessage = "Sunucu hesabı silinemedi: \(error.localizedDescription)"
             return false
         }
     }
@@ -257,15 +355,18 @@ public struct ServerMediaTransport: MediaUploadTransport {
     public let config: KiraKanitServerConfig
     public let accessToken: String
     public let mediaDirectoryURL: URL
+    public let wifiOnly: Bool
 
     public init(
         config: KiraKanitServerConfig = .current(),
         accessToken: String,
-        mediaDirectoryURL: URL
+        mediaDirectoryURL: URL,
+        wifiOnly: Bool = false
     ) {
         self.config = config
         self.accessToken = accessToken
         self.mediaDirectoryURL = mediaDirectoryURL
+        self.wifiOnly = wifiOnly
     }
 
     public func upload(job: UploadJob) async throws -> Date {
@@ -273,24 +374,28 @@ public struct ServerMediaTransport: MediaUploadTransport {
         guard FileManager.default.fileExists(atPath: localURL.path) else {
             throw ServerClientError.missingLocalFile
         }
-        let rawData = try Data(contentsOf: localURL)
         let endpoint = config.baseURL.appendingPathComponent("api/v1/media/upload")
 
         var request = URLRequest(url: endpoint)
         request.httpMethod = "POST"
+        request.timeoutInterval = 120
+        request.allowsExpensiveNetworkAccess = !wifiOnly
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue(job.reportId, forHTTPHeaderField: "x-kirakanit-report-id")
         request.setValue(job.localFilename, forHTTPHeaderField: "x-kirakanit-filename")
         request.setValue(job.sha256, forHTTPHeaderField: "x-kirakanit-sha256")
-        request.setValue(job.localFilename.hasSuffix(".mp4") ? "video/mp4" : "image/jpeg", forHTTPHeaderField: "Content-Type")
+        request.setValue(
+            job.localFilename.lowercased().hasSuffix(".mp4") ? "video/mp4" : "image/jpeg",
+            forHTTPHeaderField: "Content-Type"
+        )
 
-        let (respData, response) = try await URLSession.shared.upload(for: request, from: rawData)
+        // Stream directly from disk to avoid loading 50 MB video files into RAM
+        let (respData, response) = try await URLSession.shared.upload(for: request, fromFile: localURL)
         guard let http = response as? HTTPURLResponse else {
             throw ServerClientError.httpFailure(statusCode: 0, message: "Geçersiz HTTP yanıtı")
         }
         guard (200...299).contains(http.statusCode) else {
-            let msg = (try? JSONDecoder().decode(ErrorBody.self, from: respData))?.error
-                ?? String(data: respData, encoding: .utf8) ?? ""
+            let msg = (try? JSONDecoder().decode(ErrorBody.self, from: respData))?.error ?? ""
             throw ServerClientError.httpFailure(statusCode: http.statusCode, message: msg)
         }
         if let decoded = try? JSONDecoder().decode(MediaUploadResponse.self, from: respData) {
@@ -335,6 +440,7 @@ public enum CloudSyncService {
         report: InspectionReport,
         store: KiraKanitStore,
         uploadQueue: UploadQueueManager,
+        authManager: CloudAuthManager,
         session: CloudSession,
         recipientEmail: String?
     ) async throws -> ShareLinkResponse {
@@ -346,22 +452,28 @@ public enum CloudSyncService {
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime]
 
-        // 1. Upload pending original media files with server SHA-256 verification
+        // 1. Upload pending original media files with server SHA-256 verification (allow cellular for user-initiated share)
         let transport = ServerMediaTransport(
             config: config,
             accessToken: session.accessToken,
-            mediaDirectoryURL: store.mediaDirectoryURL
+            mediaDirectoryURL: store.mediaDirectoryURL,
+            wifiOnly: false
         )
         for room in report.rooms {
             for media in room.media where !media.uploaded && !media.localFilename.isEmpty {
-                uploadQueue.enqueue(reportId: report.id, media: media)
+                uploadQueue.enqueue(reportId: report.id, media: media, ownerUserId: session.userId)
             }
         }
-        await uploadQueue.processQueue(using: transport) { job, serverDate in
+        await uploadQueue.processQueue(using: transport, currentUserId: session.userId) { job, serverDate in
             store.markMediaUploaded(reportId: job.reportId, mediaId: job.mediaId, serverReceivedAt: serverDate)
         }
 
         let latest = store.reports.first(where: { $0.id == report.id }) ?? report
+        let unuploadedCount = latest.rooms.flatMap(\.media).filter { !$0.localFilename.isEmpty && !$0.uploaded }.count
+        if unuploadedCount > 0 {
+            throw ServerClientError.incompleteUploads(failedCount: unuploadedCount)
+        }
+
         let manifest = latest.computeCurrentManifest()
 
         // 2. Sync full report payload in one atomic server transaction
@@ -393,7 +505,8 @@ public enum CloudSyncService {
                 ]
             },
             "rooms": latest.rooms.map { rm -> [String: Any] in
-                [
+                let roomMediaIds = Set(rm.media.map(\.id))
+                return [
                     "id": rm.id,
                     "name": rm.name,
                     "sort": rm.sort,
@@ -413,7 +526,7 @@ public enum CloudSyncService {
                         }
                         return dict
                     },
-                    "damages": rm.damages.map { d -> [String: Any] in
+                    "damages": rm.damages.filter { roomMediaIds.contains($0.mediaId) }.map { d -> [String: Any] in
                         [
                             "id": d.id,
                             "media_id": d.mediaId,
@@ -430,20 +543,27 @@ public enum CloudSyncService {
                 ]
             },
             "meters": latest.meters.map { m -> [String: Any] in
-                [
+                var dict: [String: Any] = [
                     "id": m.id,
                     "kind": m.kind.rawValue,
                     "value": m.value,
                     "subscriber_no": m.subscriberNo
                 ]
+                if let mid = m.mediaId { dict["media_id"] = mid }
+                return dict
             }
         ]
         let syncBody = try JSONSerialization.data(withJSONObject: syncPayload)
-        try await postJson(
-            url: config.baseURL.appendingPathComponent("api/v1/reports/sync"),
-            body: syncBody,
-            accessToken: session.accessToken
-        )
+        do {
+            try await postJson(
+                url: config.baseURL.appendingPathComponent("api/v1/reports/sync"),
+                body: syncBody,
+                accessToken: session.accessToken
+            )
+        } catch let ServerClientError.httpFailure(code, _) where code == 401 {
+            authManager.handleUnauthorized()
+            throw ServerClientError.httpFailure(statusCode: 401, message: "")
+        }
 
         // 3. Create 7-day counterparty invite link
         let counterpartyId = latest.parties.first(where: { $0.role != .tenant })?.id
@@ -452,34 +572,46 @@ public enum CloudSyncService {
             "manifest_sha256": manifest
         ]
         if let counterpartyId { shareDict["party_id"] = counterpartyId }
-        if let email = recipientEmail?.trimmingCharacters(in: .whitespacesAndNewlines), email.contains("@") {
-            shareDict["recipient_email"] = email
+        if let email = recipientEmail?.trimmingCharacters(in: .whitespacesAndNewlines), EmailValidation.isValid(email) {
+            shareDict["recipient_email"] = email.lowercased()
         }
         let shareBody = try JSONSerialization.data(withJSONObject: shareDict)
-        let shareRespData = try await postJson(
-            url: config.baseURL.appendingPathComponent("api/v1/reports/share"),
-            body: shareBody,
-            accessToken: session.accessToken
-        )
-        return try JSONDecoder().decode(ShareLinkResponse.self, from: shareRespData)
+        let shareRespData: Data
+        do {
+            shareRespData = try await postJson(
+                url: config.baseURL.appendingPathComponent("api/v1/reports/share"),
+                body: shareBody,
+                accessToken: session.accessToken
+            )
+        } catch let ServerClientError.httpFailure(code, _) where code == 401 {
+            authManager.handleUnauthorized()
+            throw ServerClientError.httpFailure(statusCode: 401, message: "")
+        }
+        let decoded = try JSONDecoder().decode(ShareLinkResponse.self, from: shareRespData)
+        store.markReportSent(reportId: latest.id, manifestSha256: decoded.manifest_sha256)
+        return decoded
     }
 
     @MainActor
     public static func refreshReportStatus(
         reportId: String,
         store: KiraKanitStore,
+        authManager: CloudAuthManager,
         session: CloudSession
     ) async throws -> RemoteReportStatusResponse {
         let config = KiraKanitServerConfig.current()
         let url = config.baseURL.appendingPathComponent("api/v1/reports/\(reportId)/status")
         var req = URLRequest(url: url)
         req.httpMethod = "GET"
+        req.timeoutInterval = 30
         req.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
         let (data, response) = try await URLSession.shared.data(for: req)
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-            let msg = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error
-                ?? String(data: data, encoding: .utf8) ?? ""
+            if code == 401 {
+                authManager.handleUnauthorized()
+            }
+            let msg = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error ?? ""
             throw ServerClientError.httpFailure(statusCode: code, message: msg)
         }
         let decoded = try JSONDecoder().decode(RemoteReportStatusResponse.self, from: data)
@@ -525,14 +657,14 @@ public enum CloudSyncService {
     private static func postJson(url: URL, body: Data, accessToken: String) async throws -> Data {
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
+        req.timeoutInterval = 30
         req.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = body
         let (data, response) = try await URLSession.shared.data(for: req)
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-            let msg = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error
-                ?? String(data: data, encoding: .utf8) ?? ""
+            let msg = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error ?? ""
             throw ServerClientError.httpFailure(statusCode: code, message: msg)
         }
         return data

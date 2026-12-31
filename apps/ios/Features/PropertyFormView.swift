@@ -9,6 +9,7 @@ public struct PropertyFormView: View {
     @State private var addressText = ""
     @State private var city = "İstanbul"
     @State private var floorUnit = ""
+    @State private var locationProvider = LocationDistrictProvider()
 
     // Turkey specifics
     @State private var apartmentType: ApartmentType = .twoPlusOne
@@ -45,6 +46,7 @@ public struct PropertyFormView: View {
     @State private var agentName = ""
     @State private var fixtureInput = ""
     @State private var fixtures: [String] = InspectionReport.defaultFixtures(furnished: false)
+    @State private var didCreate = false
 
     private let currencies = ["TL", "USD", "EUR", "Gram Altın"]
     private let paymentMethods = ["IBAN / Havale", "Vadeli Hesap (TBK 342)", "Elden"]
@@ -55,7 +57,7 @@ public struct PropertyFormView: View {
     }
 
     private var canSave: Bool {
-        !propertyLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !didCreate && !propertyLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     public var body: some View {
@@ -70,9 +72,34 @@ public struct PropertyFormView: View {
                     }
                     Toggle("Eşyalı daire", isOn: $furnished)
                         .onChange(of: furnished) { _, isFurnished in
-                            fixtures = InspectionReport.defaultFixtures(furnished: isFurnished)
+                            let oldDefaults = Set(InspectionReport.defaultFixtures(furnished: !isFurnished))
+                            let customItems = fixtures.filter { !oldDefaults.contains($0) }
+                            var merged = InspectionReport.defaultFixtures(furnished: isFurnished)
+                            for custom in customItems where !merged.contains(custom) {
+                                merged.append(custom)
+                            }
+                            fixtures = merged
                         }
-                    TextField("İl (ör. İstanbul)", text: $city)
+                    HStack {
+                        TextField("İl (ör. İstanbul)", text: $city)
+                        Button {
+                            locationProvider.requestDistrictExplicitly()
+                        } label: {
+                            if locationProvider.isLocating {
+                                ProgressView()
+                            } else {
+                                Label("Konumdan doldur", systemImage: "location")
+                                    .font(.caption.weight(.semibold))
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(locationProvider.isLocating)
+                    }
+                    if let locMsg = locationProvider.statusMessage {
+                        Text(locMsg)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                     TextField("Açık adres", text: $addressText, axis: .vertical)
                         .lineLimit(2...4)
                     TextField("Kat / Daire (ör. Kat 3 · Daire 6)", text: $floorUnit)
@@ -147,14 +174,14 @@ public struct PropertyFormView: View {
                         TextField("Demirbaş ekle (ör. Klima)", text: $fixtureInput)
                         Button("Ekle") {
                             let trimmed = fixtureInput.trimmingCharacters(in: .whitespacesAndNewlines)
-                            if !trimmed.isEmpty {
+                            if !trimmed.isEmpty && !fixtures.contains(trimmed) {
                                 fixtures.append(trimmed)
                                 fixtureInput = ""
                             }
                         }
                         .disabled(fixtureInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
-                    ForEach(fixtures, id: \.self) { item in
+                    ForEach(Array(fixtures.enumerated()), id: \.offset) { _, item in
                         Text(item)
                     }
                     .onDelete { offsets in
@@ -164,12 +191,19 @@ public struct PropertyFormView: View {
             }
             .navigationTitle("Yeni Giriş Tutanağı")
             .navigationBarTitleDisplayMode(.inline)
+            .onChange(of: locationProvider.cityDistrictSummary) { _, summary in
+                if let summary, !summary.isEmpty {
+                    city = summary
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Vazgeç") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Oluştur") {
+                        guard !didCreate else { return }
+                        didCreate = true
                         var parties: [PartyMember] = []
                         if !tenantName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             parties.append(PartyMember(name: tenantName, role: .tenant, contactHint: tenantContact))

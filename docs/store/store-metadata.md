@@ -1,9 +1,9 @@
 # Mağaza Metinleri (TR / EN)
 
 ## Türkçe (Birincil)
-- **Uygulama Adı:** KiraKanıt
+- **Uygulama Adı (30 krk):** KiraKanıt
 - **Alt Başlık (30 krk):** Çift Onaylı Teslim Tutanağı
-- **Kısa Açıklama:** Eve girerken ve çıkarken oda oda fotoğraflı, SHA-256 parmak izli ve iki taraf onaylı kira teslim tutanağı.
+- **Kısa Açıklama (Google Play ≤ 80 krk, 76 krk):** Oda oda fotoğraflı, SHA-256 parmak izli ve çift onaylı kira teslim tutanağı.
 - **Uzun Açıklama:**
   Eve girerken taşınmazın durumunu oda oda kayda geçirin, çıkışta giriş fotoğraflarıyla yan yana karşılaştırarak elinizde düzenli ve tarihli bir durum kaydı bulundurun.
 
@@ -17,13 +17,13 @@
 
   Önemli hukuki sınır: KiraKanıt bir hukuki danışmanlık hizmeti, noter tasdiki veya 5070 sayılı Kanun kapsamında nitelikli elektronik imza/zaman damgası üretmez; HMK md. 199 kapsamında takdiri delil olarak değerlendirilebilecek, bütünlüğü SHA-256 parmak iziyle doğrulanabilen tarihli durum kaydı tutar.
 
-- **Anahtar Kelimeler:** kira,teslim,tutanak,depozito,kiracı,ev sahibi,anahtar teslim,tahliye,sayaç,emlak,hasar kaydı
+- **Anahtar Kelimeler (≤ 100 bayt):** kira,teslim,tutanak,depozito,kiracı,ev sahibi,anahtar teslim,tahliye,sayaç,emlak,hasar kaydı
 
-## English (Secondary)
+## English (Secondary — Reference)
 - **App Name:** KiraKanıt
-- **Subtitle:** Rental Handover Record
-- **Short Description:** Room-by-room move-in & move-out photo records with SHA-256 integrity, dual approval, and side-by-side comparison.
+- **Subtitle (≤ 30 chars):** Rental Handover Record
+- **Short Description (Google Play ≤ 80 chars, 75 chars):** Room-by-room rental handover records with SHA-256 hashes and dual approval.
 
 ## Ekran Görüntüsü Planı (B15)
-- iOS: 6,9" iPhone (Liquid Glass) + iPhone Duo iç ekran + iPad Pro 13" (`ipad-pro-13-split.png`).
+- iOS: 6,9" iPhone (Liquid Glass, alfa kanalsız RGB) + iPhone Duo iç ekran + iPad Pro 13" (`ipad-pro-13-split.png`).
 - Android: Telefon (Material 3 Expressive) + 7"/10" tablet + Fold açık ekran (yan yana karşılaştırma & masa duruşu).

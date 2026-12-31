@@ -13,10 +13,10 @@ site=https://kirakanit.kutluhangil.dev
 [[ -f $web_dir/deploy/tunnel.env ]] || { echo "apps/web/deploy/tunnel.env eksik" >&2; exit 1; }
 [[ -f $web_dir/deploy/.env ]] || { echo "apps/web/deploy/.env eksik" >&2; exit 1; }
 
-# Local build verification first
-(cd "$web_dir" && npm run build)
+# Local test + build verification first
+(cd "$web_dir" && node scripts/test-server-logic.mjs && npm run build)
 
-ssh "$host" "mkdir -p $dir/src $dir/app $dir/cache $dir/media /srv/data/backups/kirakanit/db"
+ssh "$host" "mkdir -p $dir/src $dir/app $dir/cache $dir/media /srv/data/backups/kirakanit/db && chmod 700 $dir/media /srv/data/backups/kirakanit"
 rsync -az --delete \
   --exclude node_modules --exclude .next --exclude .git \
   --exclude '.env*' --exclude deploy/tunnel.env --exclude deploy/.env \
@@ -25,10 +25,10 @@ rsync -az --delete \
 ssh "$host" "docker run --rm --user 1000:1000 -e HOME=/tmp -v $dir:/work -w /work/src node:24-alpine sh -c '
   npm ci --no-audit --no-fund &&
   npm run build &&
-  rm -rf /work/app/* &&
+  rm -rf /work/app/* /work/app/.next &&
   cp -a .next/standalone/. /work/app/ &&
-  mkdir -p /work/app/.next/cache &&
-  cp -a .next/static /work/app/.next/static &&
+  mkdir -p /work/app/.next/cache /work/app/.next/static &&
+  cp -a .next/static/. /work/app/.next/static/ &&
   if [ -d public ]; then cp -a public /work/app/public; fi
 '"
 

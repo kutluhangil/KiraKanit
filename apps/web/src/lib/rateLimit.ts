@@ -5,11 +5,28 @@ interface Bucket {
   resetAt: number;
 }
 
+const MAX_BUCKETS = 10_000;
+const SWEEP_INTERVAL_MS = 30_000;
 const buckets = new Map<string, Bucket>();
+let lastSweepAt = 0;
+
+function evictIfNeeded(now: number) {
+  if (now - lastSweepAt >= SWEEP_INTERVAL_MS && buckets.size > 500) {
+    lastSweepAt = now;
+    for (const [k, b] of buckets.entries()) {
+      if (b.resetAt <= now) buckets.delete(k);
+    }
+  }
+  while (buckets.size >= MAX_BUCKETS) {
+    const oldestKey = buckets.keys().next().value;
+    if (oldestKey === undefined) break;
+    buckets.delete(oldestKey);
+  }
+}
 
 /**
- * Simple in-memory fixed-window rate limiter keyed by route + client IP.
- * Cleans expired entries opportunistically so memory stays bounded.
+ * Bounded in-memory fixed-window rate limiter keyed by route + client IP.
+ * Throttles expiration sweeps and enforces a hard cap so memory cannot grow unbounded.
  */
 export function checkRateLimit(
   key: string,
@@ -17,13 +34,11 @@ export function checkRateLimit(
   windowMs: number
 ): { allowed: true } | { allowed: false; response: NextResponse } {
   const now = Date.now();
-  if (buckets.size > 2000) {
-    for (const [k, b] of buckets.entries()) {
-      if (b.resetAt <= now) buckets.delete(k);
-    }
-  }
+  evictIfNeeded(now);
+
   const existing = buckets.get(key);
   if (!existing || existing.resetAt <= now) {
+    buckets.delete(key);
     buckets.set(key, { count: 1, resetAt: now + windowMs });
     return { allowed: true };
   }
@@ -42,6 +57,11 @@ export function checkRateLimit(
 }
 
 export function clientIpKey(req: Request): string {
-  const raw = req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for") ?? "local";
-  return raw.split(",")[0].trim() || "local";
+  const cfIp = req.headers.get("cf-connecting-ip")?.trim();
+  if (cfIp) return cfIp;
+  if (process.env.NODE_ENV !== "production") {
+    const xff = req.headers.get("x-forwarded-for");
+    if (xff) return xff.split(",")[0].trim() || "local";
+  }
+  return "unknown-ip";
 }

@@ -10,7 +10,13 @@ public enum CameraCaptureMediaType {
 
 /// Live AVCaptureSession viewfinder so guided framing silhouettes and 30% ghost overlays sit directly over the real camera feed.
 public struct LiveCameraPreviewView: UIViewRepresentable {
-    public init() {}
+    public var isPaused: Bool
+    public var onPermissionChanged: ((AVAuthorizationStatus) -> Void)?
+
+    public init(isPaused: Bool = false, onPermissionChanged: ((AVAuthorizationStatus) -> Void)? = nil) {
+        self.isPaused = isPaused
+        self.onPermissionChanged = onPermissionChanged
+    }
 
     public static var isLiveCameraSupported: Bool {
         #if targetEnvironment(simulator)
@@ -22,21 +28,34 @@ public struct LiveCameraPreviewView: UIViewRepresentable {
 
     public func makeUIView(context: Context) -> CameraPreviewContainerView {
         let view = CameraPreviewContainerView()
-        view.startSessionIfAuthorized()
+        view.onPermissionChanged = onPermissionChanged
+        if !isPaused {
+            view.startSessionIfAuthorized()
+        }
         return view
     }
 
-    public func updateUIView(_ uiView: CameraPreviewContainerView, context: Context) {}
+    public func updateUIView(_ uiView: CameraPreviewContainerView, context: Context) {
+        uiView.onPermissionChanged = onPermissionChanged
+        if isPaused {
+            uiView.stopSession()
+        } else {
+            uiView.startSessionIfAuthorized()
+        }
+    }
 
     public static func dismantleUIView(_ uiView: CameraPreviewContainerView, coordinator: ()) {
-        uiView.stopSession()
+        uiView.teardown()
     }
 }
 
 public final class CameraPreviewContainerView: UIView {
     private let session = AVCaptureSession()
+    private let sessionQueue = DispatchQueue(label: "dev.kutluhangil.kirakanit.camera.session")
     private let previewLayer = AVCaptureVideoPreviewLayer()
     private var configured = false
+    private var observers: [NSObjectProtocol] = []
+    public var onPermissionChanged: ((AVAuthorizationStatus) -> Void)?
 
     override public init(frame: CGRect) {
         super.init(frame: frame)
@@ -44,6 +63,25 @@ public final class CameraPreviewContainerView: UIView {
         previewLayer.videoGravity = .resizeAspectFill
         previewLayer.session = session
         layer.addSublayer(previewLayer)
+
+        let nc = NotificationCenter.default
+        let interrupted = nc.addObserver(
+            forName: AVCaptureSession.wasInterruptedNotification,
+            object: session,
+            queue: .main
+        ) { _ in
+            // System handles suspension cleanly; UI stays responsive.
+        }
+        let ended = nc.addObserver(
+            forName: AVCaptureSession.interruptionEndedNotification,
+            object: session,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.startSessionIfAuthorized()
+            }
+        }
+        observers = [interrupted, ended]
     }
 
     @available(*, unavailable)
@@ -56,13 +94,16 @@ public final class CameraPreviewContainerView: UIView {
 
     public func startSessionIfAuthorized() {
         let status = AVCaptureDevice.authorizationStatus(for: .video)
+        onPermissionChanged?(status)
         if status == .authorized {
             configureAndStart()
         } else if status == .notDetermined {
             AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
-                if granted {
-                    Task { @MainActor in
-                        self?.configureAndStart()
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.onPermissionChanged?(granted ? .authorized : .denied)
+                    if granted {
+                        self.configureAndStart()
                     }
                 }
             }
@@ -70,33 +111,39 @@ public final class CameraPreviewContainerView: UIView {
     }
 
     private func configureAndStart() {
-        guard !configured else {
-            if !session.isRunning {
-                let s = session
-                DispatchQueue.global(qos: .userInitiated).async { s.startRunning() }
-            }
-            return
-        }
-        configured = true
         let s = session
-        DispatchQueue.global(qos: .userInitiated).async {
-            s.beginConfiguration()
-            s.sessionPreset = .photo
-            if let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
-               let input = try? AVCaptureDeviceInput(device: device),
-               s.canAddInput(input) {
-                s.addInput(input)
+        let alreadyConfigured = configured
+        configured = true
+        sessionQueue.async {
+            if !alreadyConfigured {
+                s.beginConfiguration()
+                s.sessionPreset = .photo
+                if let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
+                   let input = try? AVCaptureDeviceInput(device: device),
+                   s.canAddInput(input) {
+                    s.addInput(input)
+                }
+                s.commitConfiguration()
             }
-            s.commitConfiguration()
-            s.startRunning()
+            if !s.isRunning {
+                s.startRunning()
+            }
         }
     }
 
     public func stopSession() {
         let s = session
-        DispatchQueue.global(qos: .userInitiated).async {
+        sessionQueue.async {
             if s.isRunning { s.stopRunning() }
         }
+    }
+
+    public func teardown() {
+        for obs in observers {
+            NotificationCenter.default.removeObserver(obs)
+        }
+        observers = []
+        stopSession()
     }
 }
 
@@ -159,12 +206,13 @@ public struct CameraPickerView: UIViewControllerRepresentable {
             _ picker: UIImagePickerController,
             didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
         ) {
-            if let videoURL = info[.mediaURL] as? URL, let data = try? Data(contentsOf: videoURL) {
+            if let videoURL = info[.mediaURL] as? URL,
+               let data = try? Data(contentsOf: videoURL, options: .mappedIfSafe) {
                 onCaptured(data, "video")
                 return
             }
             if let image = info[.originalImage] as? UIImage,
-               let jpeg = image.jpegData(compressionQuality: 0.92) {
+               let jpeg = image.jpegData(compressionQuality: 0.90) {
                 onCaptured(jpeg, "photo")
                 return
             }

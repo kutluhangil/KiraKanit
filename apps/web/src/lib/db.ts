@@ -3,6 +3,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 let cachedDb: DatabaseSync | null = null;
+let lastCleanupAt = 0;
 
 export function getMediaRoot(): string {
   const dir = process.env.KIRAKANIT_MEDIA_DIR ?? "/tmp/kirakanit-media";
@@ -17,6 +18,22 @@ function ensureColumn(db: DatabaseSync, table: string, column: string, definitio
   }
 }
 
+export function cleanupExpiredAuthRecords(db: DatabaseSync) {
+  const now = Date.now();
+  if (now - lastCleanupAt < 60 * 60 * 1000) return;
+  lastCleanupAt = now;
+  const nowIso = new Date(now).toISOString();
+  const otpCutoff = new Date(now - 24 * 60 * 60 * 1000).toISOString();
+  const inviteCutoff = new Date(now - 30 * 24 * 60 * 60 * 1000).toISOString();
+  try {
+    db.prepare("DELETE FROM sessions WHERE expires_at < ?").run(nowIso);
+    db.prepare("DELETE FROM auth_otps WHERE created_at < ?").run(otpCutoff);
+    db.prepare("DELETE FROM report_invites WHERE used_at IS NULL AND expires_at < ?").run(inviteCutoff);
+  } catch {
+    // Non-fatal periodic cleanup
+  }
+}
+
 export function getDb(): DatabaseSync {
   if (cachedDb) return cachedDb;
 
@@ -26,6 +43,8 @@ export function getDb(): DatabaseSync {
   const db = new DatabaseSync(dbPath);
   db.exec(`
     PRAGMA journal_mode = WAL;
+    PRAGMA synchronous = FULL;
+    PRAGMA wal_autocheckpoint = 1000;
     PRAGMA foreign_keys = ON;
     PRAGMA busy_timeout = 5000;
 
@@ -33,6 +52,7 @@ export function getDb(): DatabaseSync {
       id TEXT PRIMARY KEY,
       email TEXT UNIQUE,
       apple_sub TEXT UNIQUE,
+      apple_refresh_token TEXT,
       created_at TEXT NOT NULL
     );
 
@@ -157,14 +177,115 @@ export function getDb(): DatabaseSync {
       created_at TEXT NOT NULL
     );
 
+    -- Child-table immutability triggers: prevent INSERT or UPDATE on locked reports
+    CREATE TRIGGER IF NOT EXISTS trg_lock_parties_ins
+    BEFORE INSERT ON parties
+    WHEN EXISTS (SELECT 1 FROM reports WHERE id = NEW.report_id AND (status = 'locked' OR locked_at IS NOT NULL))
+    BEGIN
+      SELECT RAISE(ABORT, 'Kilitli tutanagin taraflari degistirilemez.');
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS trg_lock_parties_upd
+    BEFORE UPDATE ON parties
+    WHEN EXISTS (SELECT 1 FROM reports WHERE id = OLD.report_id AND (status = 'locked' OR locked_at IS NOT NULL))
+      OR EXISTS (SELECT 1 FROM reports WHERE id = NEW.report_id AND (status = 'locked' OR locked_at IS NOT NULL))
+    BEGIN
+      SELECT RAISE(ABORT, 'Kilitli tutanagin taraflari degistirilemez.');
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS trg_lock_rooms_ins
+    BEFORE INSERT ON rooms
+    WHEN EXISTS (SELECT 1 FROM reports WHERE id = NEW.report_id AND (status = 'locked' OR locked_at IS NOT NULL))
+    BEGIN
+      SELECT RAISE(ABORT, 'Kilitli tutanagin odalari degistirilemez.');
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS trg_lock_rooms_upd
+    BEFORE UPDATE ON rooms
+    WHEN EXISTS (SELECT 1 FROM reports WHERE id = OLD.report_id AND (status = 'locked' OR locked_at IS NOT NULL))
+      OR EXISTS (SELECT 1 FROM reports WHERE id = NEW.report_id AND (status = 'locked' OR locked_at IS NOT NULL))
+    BEGIN
+      SELECT RAISE(ABORT, 'Kilitli tutanagin odalari degistirilemez.');
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS trg_lock_media_ins
+    BEFORE INSERT ON media
+    WHEN EXISTS (
+      SELECT 1 FROM rooms rm JOIN reports rep ON rep.id = rm.report_id
+      WHERE rm.id = NEW.room_id AND (rep.status = 'locked' OR rep.locked_at IS NOT NULL)
+    )
+    BEGIN
+      SELECT RAISE(ABORT, 'Kilitli tutanagin medyalari degistirilemez.');
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS trg_lock_media_upd
+    BEFORE UPDATE ON media
+    WHEN EXISTS (
+      SELECT 1 FROM rooms rm JOIN reports rep ON rep.id = rm.report_id
+      WHERE rm.id = OLD.room_id AND (rep.status = 'locked' OR rep.locked_at IS NOT NULL)
+    ) OR EXISTS (
+      SELECT 1 FROM rooms rm JOIN reports rep ON rep.id = rm.report_id
+      WHERE rm.id = NEW.room_id AND (rep.status = 'locked' OR rep.locked_at IS NOT NULL)
+    )
+    BEGIN
+      SELECT RAISE(ABORT, 'Kilitli tutanagin medyalari degistirilemez.');
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS trg_lock_damages_ins
+    BEFORE INSERT ON damages
+    WHEN EXISTS (
+      SELECT 1 FROM media m JOIN rooms rm ON rm.id = m.room_id JOIN reports rep ON rep.id = rm.report_id
+      WHERE m.id = NEW.media_id AND (rep.status = 'locked' OR rep.locked_at IS NOT NULL)
+    )
+    BEGIN
+      SELECT RAISE(ABORT, 'Kilitli tutanagin hasarlari degistirilemez.');
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS trg_lock_damages_upd
+    BEFORE UPDATE ON damages
+    WHEN EXISTS (
+      SELECT 1 FROM media m JOIN rooms rm ON rm.id = m.room_id JOIN reports rep ON rep.id = rm.report_id
+      WHERE m.id = OLD.media_id AND (rep.status = 'locked' OR rep.locked_at IS NOT NULL)
+    ) OR EXISTS (
+      SELECT 1 FROM media m JOIN rooms rm ON rm.id = m.room_id JOIN reports rep ON rep.id = rm.report_id
+      WHERE m.id = NEW.media_id AND (rep.status = 'locked' OR rep.locked_at IS NOT NULL)
+    )
+    BEGIN
+      SELECT RAISE(ABORT, 'Kilitli tutanagin hasarlari degistirilemez.');
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS trg_lock_meters_ins
+    BEFORE INSERT ON meters
+    WHEN EXISTS (SELECT 1 FROM reports WHERE id = NEW.report_id AND (status = 'locked' OR locked_at IS NOT NULL))
+    BEGIN
+      SELECT RAISE(ABORT, 'Kilitli tutanagin sayaclari degistirilemez.');
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS trg_lock_meters_upd
+    BEFORE UPDATE ON meters
+    WHEN EXISTS (SELECT 1 FROM reports WHERE id = OLD.report_id AND (status = 'locked' OR locked_at IS NOT NULL))
+      OR EXISTS (SELECT 1 FROM reports WHERE id = NEW.report_id AND (status = 'locked' OR locked_at IS NOT NULL))
+    BEGIN
+      SELECT RAISE(ABORT, 'Kilitli tutanagin sayaclari degistirilemez.');
+    END;
+
+    CREATE INDEX IF NOT EXISTS idx_properties_owner ON properties(owner_id);
     CREATE INDEX IF NOT EXISTS idx_reports_property ON reports(property_id);
     CREATE INDEX IF NOT EXISTS idx_reports_manifest ON reports(manifest_sha256);
     CREATE INDEX IF NOT EXISTS idx_rooms_report ON rooms(report_id);
     CREATE INDEX IF NOT EXISTS idx_media_room ON media(room_id);
-    CREATE INDEX IF NOT EXISTS idx_invites_token ON report_invites(token_hash);
+    CREATE INDEX IF NOT EXISTS idx_damages_media ON damages(media_id);
+    CREATE INDEX IF NOT EXISTS idx_meters_report ON meters(report_id);
+    CREATE INDEX IF NOT EXISTS idx_parties_report ON parties(report_id);
+    CREATE INDEX IF NOT EXISTS idx_approvals_report ON approvals(report_id);
+    CREATE INDEX IF NOT EXISTS idx_invites_report ON report_invites(report_id);
+    CREATE INDEX IF NOT EXISTS idx_auth_otps_email_created ON auth_otps(email, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+    CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
   `);
 
   // Safe additive migrations for existing SQLite databases on macmini-server
+  ensureColumn(db, "users", "apple_refresh_token", "TEXT");
   ensureColumn(db, "auth_otps", "failed_attempts", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn(db, "reports", "tr_details_json", "TEXT NOT NULL DEFAULT '{}'");
   ensureColumn(db, "meters", "subscriber_no", "TEXT");

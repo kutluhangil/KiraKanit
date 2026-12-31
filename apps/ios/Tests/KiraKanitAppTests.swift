@@ -109,8 +109,8 @@ final class KiraKanitAppTests: XCTestCase {
         let stateFile = FileManager.default.temporaryDirectory.appendingPathComponent("upload-queue-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: stateFile) }
 
-        let m1 = MediaRecord(id: "m1", roomId: "r1", stepKey: "wide", sha256: IntegrityEngine.sha256Hex(data: Data("1".utf8)))
-        let m2 = MediaRecord(id: "m2", roomId: "r1", stepKey: "walls", sha256: IntegrityEngine.sha256Hex(data: Data("2".utf8)))
+        let m1 = MediaRecord(id: "m1", roomId: "r1", stepKey: "wide", localFilename: "m1.jpg", sha256: IntegrityEngine.sha256Hex(data: Data("1".utf8)))
+        let m2 = MediaRecord(id: "m2", roomId: "r1", stepKey: "walls", localFilename: "m2.jpg", sha256: IntegrityEngine.sha256Hex(data: Data("2".utf8)))
 
         let queue1 = UploadQueueManager(stateURL: stateFile)
         queue1.enqueue(reportId: "rep-1", media: m1)
@@ -267,5 +267,78 @@ final class KiraKanitAppTests: XCTestCase {
         let updatedMoveIn = try XCTUnwrap(store.reports.first(where: { $0.id == moveIn.id }))
         XCTAssertTrue(updatedMoveIn.rooms.first(where: { $0.id == salon.id })?.media.isEmpty ?? false)
         XCTAssertTrue(updatedMoveIn.rooms.first(where: { $0.id == salon.id })?.damages.isEmpty ?? false)
+    }
+
+    func testProductionEdgeCasesCorruptJsonVersionIsolationAndUploadRecovery() async throws {
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("kk-edge-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        // 1. Corrupt JSON must be backed up and NOT silently replaced with fake demo data
+        let corruptURL = tmpDir.appendingPathComponent("store-corrupt.json")
+        try Data("{corrupt-json".utf8).write(to: corruptURL)
+        let recoveredStore = KiraKanitStore(storageURL: corruptURL, loadDemoIfEmpty: true)
+        XCTAssertTrue(recoveredStore.reports.isEmpty)
+        XCTAssertNotNil(recoveredStore.recoveryErrorMessage)
+        let dirItems = try FileManager.default.contentsOfDirectory(atPath: tmpDir.path)
+        XCTAssertTrue(dirItems.contains(where: { $0.hasPrefix("kirakanit-store-corrupt-") }))
+
+        // 2. deleteAllLocalData() must NOT resurrect fake demo report on relaunch
+        let cleanURL = tmpDir.appendingPathComponent("store-clean.json")
+        let s1 = KiraKanitStore(storageURL: cleanURL, loadDemoIfEmpty: true)
+        s1.deleteAllLocalData()
+        let s2 = KiraKanitStore(storageURL: cleanURL, loadDemoIfEmpty: true)
+        XCTAssertTrue(s2.reports.isEmpty, "Deleting all data must not resurrect demo report")
+
+        // 3. createNewVersion must clone with NEW IDs and separate media files so deleting in v2 preserves locked v1
+        let vStore = KiraKanitStore(storageURL: tmpDir.appendingPathComponent("store-ver.json"), loadDemoIfEmpty: false)
+        let v1 = vStore.createPropertyReport(
+            label: "Şişli Daire",
+            addressText: "Halaskargazi",
+            city: "İstanbul",
+            floorUnit: "Kat 4",
+            keyCount: 2,
+            parties: [PartyMember(name: "Ayşe", role: .tenant)],
+            fixtures: ["Kombi"]
+        )
+        let v1Salon = try XCTUnwrap(v1.rooms.first(where: { $0.name == "Salon" }))
+        let jpeg = PdfReportGenerator.makeSyntheticJpeg(width: 400, height: 300, seed: 77, quality: 0.7)
+        let v1Media = try XCTUnwrap(vStore.addCapturedMedia(reportId: v1.id, roomId: v1Salon.id, stepKey: "wide", rawBytes: jpeg))
+        vStore.recordApproval(reportId: v1.id, partyName: "Ev Sahibi", decision: "approved", verifiedEmail: "ev@ornek.tr", ipAddress: "88.241.1.1")
+
+        let v2 = try XCTUnwrap(vStore.createNewVersion(fromReportId: v1.id))
+        let v2Salon = try XCTUnwrap(v2.rooms.first(where: { $0.name == "Salon" }))
+        let v2Media = try XCTUnwrap(v2Salon.media.first)
+        XCTAssertNotEqual(v2Salon.id, v1Salon.id)
+        XCTAssertNotEqual(v2Media.id, v1Media.id)
+        XCTAssertNotEqual(v2Media.localFilename, v1Media.localFilename)
+
+        vStore.deleteMedia(reportId: v2.id, roomId: v2Salon.id, mediaId: v2Media.id)
+        XCTAssertNotNil(vStore.loadMediaData(filename: v1Media.localFilename), "Deleting media in v2 must NOT remove locked v1's file")
+
+        // 4. UploadQueueManager recovers stuck .uploading jobs after crash & survives clearAll mid-flight
+        let qURL = tmpDir.appendingPathComponent("queue.json")
+        let stuckJob = UploadJob(reportId: "r1", mediaId: "m1", localFilename: "m1.jpg", sha256: String(repeating: "a", count: 64), state: .uploading)
+        try JSONEncoder().encode([stuckJob]).write(to: qURL)
+        let recoveredQueue = UploadQueueManager(stateURL: qURL)
+        XCTAssertEqual(recoveredQueue.jobs.first?.state, .pending, "Stuck .uploading job must reset to .pending on init")
+
+        struct SlowTransport: MediaUploadTransport {
+            func upload(job: UploadJob) async throws -> Date {
+                try await Task.sleep(nanoseconds: 50_000_000)
+                return Date()
+            }
+        }
+        let task = Task { await recoveredQueue.processQueue(using: SlowTransport()) }
+        try await Task.sleep(nanoseconds: 10_000_000)
+        recoveredQueue.clearAll() // Must NOT crash with index out of range when processQueue resumes
+        await task.value
+        XCTAssertTrue(recoveredQueue.jobs.isEmpty)
+
+        // 5. Email validation edge cases
+        XCTAssertFalse(EmailValidation.isValid("@"))
+        XCTAssertFalse(EmailValidation.isValid("a@b"))
+        XCTAssertFalse(EmailValidation.isValid("test user@example.com"))
+        XCTAssertTrue(EmailValidation.isValid("kiraci@kutluhangil.dev"))
     }
 }

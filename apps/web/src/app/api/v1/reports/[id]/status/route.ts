@@ -1,17 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
-import { authenticateRequest } from "@/lib/crypto";
+import { authenticateRequest, isValidId } from "@/lib/crypto";
 import { getDb } from "@/lib/db";
+import { checkRateLimit, clientIpKey } from "@/lib/rateLimit";
 
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const rl = checkRateLimit(`reports-status:${clientIpKey(req)}`, 60, 10 * 60 * 1000);
+  if (!rl.allowed) return rl.response;
+
   const user = authenticateRequest(req);
   if (!user) {
     return NextResponse.json({ error: "Yetkisiz istek." }, { status: 401 });
   }
 
   const { id } = await params;
+  if (!isValidId(id)) {
+    return NextResponse.json({ error: "Geçersiz tutanak kimliği." }, { status: 400 });
+  }
+
   const db = getDb();
   const report = db
     .prepare(

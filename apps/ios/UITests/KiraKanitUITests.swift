@@ -8,11 +8,12 @@ final class KiraKanitUITests: XCTestCase {
 
     func testCoreNavigationAndSheetsRenderCleanly() {
         let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-demo"]
         app.launch()
 
-        // Core demo property and progress card appear immediately
+        // Core demo property and progress card appear cleanly
         XCTAssertTrue(app.staticTexts["Kadıköy daire"].waitForExistence(timeout: 8))
-        XCTAssertTrue(app.staticTexts["9 alandan 7'si çekildi"].exists)
+        XCTAssertTrue(app.staticTexts["7/9 alan çekildi"].exists)
 
         // Open Damages & Meters sheet
         let metersButton = app.buttons["Hasar & Sayaç"]

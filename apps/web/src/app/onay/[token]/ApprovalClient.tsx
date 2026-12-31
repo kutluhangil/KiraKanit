@@ -94,7 +94,7 @@ export function ApprovalClient({
     }
   }
 
-  if (status === "locked" || status === "approved") {
+  if (status === "locked") {
     return (
       <section className="card">
         <span className="pill pill-navy">Kilitli · Onaylandı</span>
@@ -116,8 +116,8 @@ export function ApprovalClient({
       <span className="pill pill-pending">Onayınız bekleniyor</span>
       <h2 style={{ fontSize: 22, marginTop: 12 }}>E-posta doğrulamalı onay</h2>
       <p style={{ color: "var(--muted)", fontSize: 14 }}>
-        Onay kaydında yalnız adınız, doğrulanan e-posta adresiniz, sunucu zamanı, IP adresinizin ilk
-        iki okteti ve tutanak parmak izi saklanır.
+        Onay kaydında yalnız doğrulanan e-posta adresiniz, sunucu zamanı, IP adresinizin ilk iki
+        okteti ve tutanak parmak izi saklanır.
       </p>
 
       <div style={{ display: "grid", gap: 12, marginTop: 16 }}>
@@ -214,6 +214,31 @@ export function ApprovalClient({
             >
               {decision === "approved" ? "Tutanağı onayla ve kilitle" : "İtiraz kaydını gönder"}
             </button>
+
+            <div style={{ display: "flex", gap: 10 }}>
+              <button
+                type="button"
+                className="btn btn-outline"
+                disabled={submitting}
+                onClick={requestOtp}
+                style={{ flex: 1 }}
+              >
+                Kodu tekrar gönder
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline"
+                disabled={submitting}
+                onClick={() => {
+                  setOtpSent(false);
+                  setOtp("");
+                  setMessage(null);
+                }}
+                style={{ flex: 1 }}
+              >
+                E-postayı değiştir
+              </button>
+            </div>
           </>
         )}
 

@@ -40,8 +40,8 @@ function lookupManifest(hash: string): VerifyRecord | null {
       `SELECT r.id, r.kind, r.version, r.status, r.locked_at, r.created_at, p.city
        FROM reports r
        JOIN properties p ON p.id = r.property_id
-       WHERE lower(r.manifest_sha256) = ?
-       ORDER BY r.created_at DESC LIMIT 1`
+       WHERE r.manifest_sha256 = ?
+       ORDER BY (r.status = 'locked') DESC, r.created_at ASC LIMIT 1`
     )
     .get(cleaned) as
     | {
@@ -82,11 +82,11 @@ function lookupManifest(hash: string): VerifyRecord | null {
   };
 }
 
-function statusLabel(status: string): string {
+function statusLabel(status: string, lockedAt: string | null): string {
+  if (status === "locked" && lockedAt) {
+    return "İki tarafça onaylandı · Kilitli";
+  }
   switch (status) {
-    case "locked":
-    case "approved":
-      return "İki tarafça onaylandı · Kilitli";
     case "disputed":
       return "İtiraz kaydı işlendi";
     case "sent":
@@ -135,7 +135,7 @@ export default async function VerifyPage({
           >
             <div style={{ background: "var(--bg)", borderRadius: 14, padding: 12 }}>
               <div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 600 }}>Durum</div>
-              <div style={{ fontSize: 15, fontWeight: 700 }}>{statusLabel(found.status)}</div>
+              <div style={{ fontSize: 15, fontWeight: 700 }}>{statusLabel(found.status, found.lockedAt)}</div>
             </div>
             <div style={{ background: "var(--bg)", borderRadius: 14, padding: 12 }}>
               <div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 600 }}>İl</div>

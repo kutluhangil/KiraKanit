@@ -1,6 +1,7 @@
 name: KiraKanit
 options:
   bundleIdPrefix: dev.kutluhangil
+  developmentLanguage: tr
   deploymentTarget:
     iOS: "26.0"
   xcodeVersion: "27.3"
@@ -16,17 +17,23 @@ targets:
     platform: iOS
     sources:
       - path: App
+        excludes:
+          - "**/*.storekit"
       - path: DesignSystem
       - path: Data
       - path: Features
     dependencies:
       - package: KiraKanitCore
+    entitlements:
+      path: App/KiraKanit.entitlements
     info:
       path: App/Info.plist
       properties:
+        CFBundleDevelopmentRegion: tr
         CFBundleDisplayName: KiraKanıt
         CFBundleShortVersionString: "1.0.0"
         CFBundleVersion: "1"
+        ITSAppUsesNonExemptEncryption: false
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: true
         UIApplicationSupportsIndirectInputEvents: true
@@ -48,11 +55,13 @@ targets:
           - inter_600.ttf
           - inter_700.ttf
         NSCameraUsageDescription: "Oda fotoğrafı, video ve sayaç çekimi için kamera erişimi gerekir."
+        NSMicrophoneUsageDescription: "Oda içi video kayıtlarında ses kaydı için mikrofon erişimi gerekir."
         NSPhotoLibraryUsageDescription: "Mevcut daire fotoğraflarını tutanağa eklemek için fotoğraf arşivi erişimi gerekir."
-        NSLocationWhenInUseUsageDescription: "İsteğe bağlı olarak tutanağa yalnız il/ilçe düzeyinde konum bilgisi eklemek için kullanılır."
+        NSLocationWhenInUseUsageDescription: "İsteğe bağlı olarak mülk formunda il/ilçe alanını otomatik doldurmak için kullanılır."
         KIRAKANIT_API_BASE_URL: "https://kirakanit.kutluhangil.dev"
     settings:
       base:
+        CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: 524A9HK5YP
         PRODUCT_BUNDLE_IDENTIFIER: dev.kutluhangil.kirakanit
         SWIFT_VERSION: "6.0"

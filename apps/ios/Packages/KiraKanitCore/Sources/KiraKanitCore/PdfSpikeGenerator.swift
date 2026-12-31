@@ -11,6 +11,7 @@ public struct PdfReportPhotoInput: Sendable {
     public let capturedAtDisplay: String
     public let sha256Prefix: String
     public let jpegData: Data
+    public let isVideo: Bool
     public let damageNotes: [String]
     public let damageCircles: [NormalizedCircle]
 
@@ -20,6 +21,7 @@ public struct PdfReportPhotoInput: Sendable {
         capturedAtDisplay: String,
         sha256Prefix: String,
         jpegData: Data,
+        isVideo: Bool = false,
         damageNotes: [String] = [],
         damageCircles: [NormalizedCircle] = []
     ) {
@@ -28,6 +30,7 @@ public struct PdfReportPhotoInput: Sendable {
         self.capturedAtDisplay = capturedAtDisplay
         self.sha256Prefix = sha256Prefix
         self.jpegData = jpegData
+        self.isVideo = isVideo
         self.damageNotes = damageNotes
         self.damageCircles = damageCircles
     }
@@ -118,8 +121,16 @@ public enum PdfReportGenerator {
         drawText(ctx, "KiraKanıt", x: 44, y: a4Height - 68, size: 28, bold: true, color: navy, serif: true)
         drawText(ctx, "\(input.kind.labelTR) · Sürüm \(input.version)", x: 44, y: a4Height - 92, size: 12.5, bold: true, color: muted)
         drawText(ctx, input.propertyLabel, x: 44, y: a4Height - 126, size: 20, bold: true, color: ink, serif: true)
-        drawText(ctx, "Adres: \(input.addressText)", x: 44, y: a4Height - 148, size: 10.5, bold: false, color: ink)
-        drawText(ctx, "Tarih: \(input.dateDisplay) · Toplam anahtar: \(input.keyCount)", x: 44, y: a4Height - 165, size: 10.5, bold: false, color: muted)
+        let addressHeight = drawWrappedText(
+            ctx,
+            "Adres: \(input.addressText)",
+            rect: CGRect(x: 44, y: a4Height - 178, width: a4Width - 180, height: 34),
+            size: 10,
+            bold: false,
+            color: ink
+        )
+        let dateY = a4Height - 148 - max(16, addressHeight)
+        drawText(ctx, "Tarih: \(input.dateDisplay) · Toplam anahtar: \(input.keyCount)", x: 44, y: dateY, size: 10.5, bold: false, color: muted)
 
         // Verification QR on cover top-right
         if let verifyUrl = input.verificationUrl, let qrImage = makeQRCodeImage(from: verifyUrl) {
@@ -131,7 +142,7 @@ public enum PdfReportGenerator {
             drawText(ctx, "Doğrulama QR", x: a4Width - 118, y: a4Height - 146, size: 8, bold: true, color: muted)
         }
 
-        var cursorY = a4Height - 196
+        var cursorY = dateY - 26
         drawText(ctx, "Taraflar", x: 44, y: cursorY, size: 12.5, bold: true, color: navy)
         cursorY -= 16
         for party in input.partiesSummary.prefix(4) {
@@ -144,9 +155,16 @@ public enum PdfReportGenerator {
             drawText(ctx, "Teslim, Boya, Anahtar ve Depozito Özeti", x: 44, y: cursorY, size: 12.5, bold: true, color: navy)
             cursorY -= 16
             for line in input.trSummaryLines.prefix(7) {
-                if cursorY < 260 { break }
-                drawText(ctx, "• \(line)", x: 52, y: cursorY, size: 9.5, bold: false, color: ink)
-                cursorY -= 14
+                if cursorY < 255 { break }
+                let h = drawWrappedText(
+                    ctx,
+                    "• \(line)",
+                    rect: CGRect(x: 52, y: cursorY - 24, width: a4Width - 96, height: 32),
+                    size: 9.2,
+                    bold: false,
+                    color: ink
+                )
+                cursorY -= max(14, h + 3)
             }
         }
 
@@ -183,8 +201,8 @@ public enum PdfReportGenerator {
         // Photo pages: 6 photos per page (2 cols x 3 rows)
         let photosPerPage = 6
         let colWidth: CGFloat = 246
-        let cellHeight: CGFloat = 224
-        let photoHeight: CGFloat = 158
+        let cellHeight: CGFloat = 228
+        let photoHeight: CGFloat = 154
 
         var index = 0
         while index < input.photos.count {
@@ -192,7 +210,7 @@ public enum PdfReportGenerator {
             let endIdx = min(index + photosPerPage, input.photos.count)
             drawText(
                 ctx,
-                "Oda Fotoğrafları (\(index + 1)–\(endIdx) / \(input.photos.count))",
+                "Oda Fotoğrafları ve Medya Kayıtları (\(index + 1)–\(endIdx) / \(input.photos.count))",
                 x: 44,
                 y: a4Height - 44,
                 size: 13,
@@ -205,25 +223,29 @@ public enum PdfReportGenerator {
                 let col = slot % 2
                 let row = slot / 2
                 let x = 44 + CGFloat(col) * (colWidth + 15)
-                let topY = a4Height - 68 - CGFloat(row) * (cellHeight + 16)
+                let topY = a4Height - 66 - CGFloat(row) * (cellHeight + 14)
                 let imgRect = CGRect(x: x, y: topY - photoHeight, width: colWidth, height: photoHeight)
 
-                if let src = CGImageSourceCreateWithData(item.jpegData as CFData, nil),
-                   let cgImage = CGImageSourceCreateImageAtIndex(src, 0, nil) {
-                    ctx.draw(cgImage, in: imgRect)
-                } else {
-                    ctx.setFillColor(surfaceBg)
-                    ctx.fill(imgRect)
+                ctx.setFillColor(surfaceBg)
+                ctx.fill(imgRect)
+
+                var drawnRect = imgRect
+                if item.isVideo {
+                    drawText(ctx, "Video Kaydı (MP4)", x: imgRect.minX + 14, y: imgRect.midY + 8, size: 11, bold: true, color: navy)
+                    drawText(ctx, "Orijinal video dosyası bütünlük özetine dahildir.", x: imgRect.minX + 14, y: imgRect.midY - 10, size: 8.5, bold: false, color: muted)
+                } else if let orientedImage = decodeOrientedPdfImage(from: item.jpegData, maxPixelSize: 1000) {
+                    drawnRect = aspectFitRect(imageWidth: CGFloat(orientedImage.width), imageHeight: CGFloat(orientedImage.height), in: imgRect)
+                    ctx.draw(orientedImage, in: drawnRect)
                 }
 
-                // Draw normalized damage circles directly over the photo (flipped Y for CoreGraphics)
-                if !item.damageCircles.isEmpty {
+                // Draw normalized damage circles mapped onto the actual aspect-fit drawn photo rect
+                if !item.damageCircles.isEmpty && !item.isVideo {
                     ctx.saveGState()
-                    ctx.clip(to: imgRect)
+                    ctx.clip(to: drawnRect)
                     for circle in item.damageCircles {
-                        let proj = circle.project(width: Double(imgRect.width), height: Double(imgRect.height))
-                        let cx = imgRect.minX + CGFloat(proj.x)
-                        let cy = imgRect.maxY - CGFloat(proj.y)
+                        let proj = circle.project(width: Double(drawnRect.width), height: Double(drawnRect.height))
+                        let cx = drawnRect.minX + CGFloat(proj.x)
+                        let cy = drawnRect.maxY - CGFloat(proj.y)
                         let r = CGFloat(proj.r)
                         let circleRect = CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)
                         ctx.setFillColor(pendingFill)
@@ -235,10 +257,18 @@ public enum PdfReportGenerator {
                     ctx.restoreGState()
                 }
 
-                drawText(ctx, "\(item.roomName) · \(item.stepLabel)", x: x, y: imgRect.minY - 14, size: 9.5, bold: true, color: ink)
-                drawText(ctx, "\(item.capturedAtDisplay) · #\(item.sha256Prefix)", x: x, y: imgRect.minY - 27, size: 8, bold: false, color: muted)
-                if let firstNote = item.damageNotes.first {
-                    drawText(ctx, "Hasar: \(firstNote)", x: x, y: imgRect.minY - 40, size: 8, bold: true, color: pending)
+                drawText(ctx, "\(item.roomName) · \(item.stepLabel)", x: x, y: imgRect.minY - 13, size: 9.2, bold: true, color: ink)
+                drawText(ctx, "\(item.capturedAtDisplay) · #\(item.sha256Prefix)", x: x, y: imgRect.minY - 25, size: 7.8, bold: false, color: muted)
+                if !item.damageNotes.isEmpty {
+                    let combined = "Hasar: " + item.damageNotes.joined(separator: " | ")
+                    _ = drawWrappedText(
+                        ctx,
+                        combined,
+                        rect: CGRect(x: x, y: imgRect.minY - 58, width: colWidth, height: 30),
+                        size: 7.8,
+                        bold: true,
+                        color: pending
+                    )
                 }
             }
 
@@ -250,30 +280,44 @@ public enum PdfReportGenerator {
         ctx.beginPDFPage(nil)
         drawText(ctx, "Parmak İzi Eki ve Onay Özeti", x: 44, y: a4Height - 54, size: 16, bold: true, color: navy, serif: true)
         drawText(ctx, "Manifest SHA-256: \(input.manifestSha256)", x: 44, y: a4Height - 78, size: 8.5, bold: true, color: ink)
-        drawText(ctx, "Onay Durumu: \(input.approvalSummary)", x: 44, y: a4Height - 98, size: 10.5, bold: false, color: ink)
+        _ = drawWrappedText(
+            ctx,
+            "Onay Durumu: \(input.approvalSummary)",
+            rect: CGRect(x: 44, y: a4Height - 118, width: a4Width - 88, height: 32),
+            size: 10,
+            bold: false,
+            color: ink
+        )
         if let drift = input.clockDriftNote {
-            drawText(ctx, "Saat Farkı Notu: \(drift)", x: 44, y: a4Height - 116, size: 9.5, bold: true, color: pending)
+            _ = drawWrappedText(
+                ctx,
+                "Saat Farkı Notu: \(drift)",
+                rect: CGRect(x: 44, y: a4Height - 146, width: a4Width - 88, height: 28),
+                size: 9,
+                bold: true,
+                color: pending
+            )
         }
         if let verifyUrl = input.verificationUrl {
-            drawText(ctx, "Bağımsız doğrulama: \(verifyUrl)", x: 44, y: a4Height - 132, size: 8.5, bold: false, color: navy)
+            drawText(ctx, "Bağımsız doğrulama: \(verifyUrl)", x: 44, y: a4Height - 156, size: 8.2, bold: false, color: navy)
         }
 
-        var lineY = a4Height - 156
-        for (idx, item) in input.photos.prefix(30).enumerated() {
-            if lineY < 175 { break }
+        var lineY = a4Height - 178
+        for (idx, item) in input.photos.prefix(38).enumerated() {
+            if lineY < 172 { break }
             drawText(
                 ctx,
                 String(format: "%03d · %@ / %@ · %@ · %@", idx + 1, item.roomName, item.stepLabel, item.capturedAtDisplay, item.sha256Prefix),
                 x: 44,
                 y: lineY,
-                size: 7.5,
+                size: 7.4,
                 bold: false,
                 color: muted
             )
-            lineY -= 12
+            lineY -= 11.5
         }
-        if input.photos.count > 30 {
-            drawText(ctx, "... toplam \(input.photos.count) medya kaydı manifest özetine dahildir.", x: 44, y: max(lineY, 165), size: 8.5, bold: true, color: ink)
+        if input.photos.count > 38 {
+            drawText(ctx, "... toplam \(input.photos.count) medya kaydı manifest özetine dahildir.", x: 44, y: max(lineY, 164), size: 8.5, bold: true, color: ink)
         }
 
         // TBK md. 335 / HMK md. 400 notice + optional wet-signature block (HMK md. 205/1)
@@ -288,6 +332,60 @@ public enum PdfReportGenerator {
         ctx.closePDF()
 
         return data as Data
+    }
+
+    /// Decodes JPEG/PNG respecting EXIF orientation, capping resolution, and preserving DCT JPEG compression
+    /// so 150-photo PDFs stay compact (~4-6 MB) rather than embedding uncompressed bitmaps.
+    private static func decodeOrientedPdfImage(from data: Data, maxPixelSize: Int) -> CGImage? {
+        guard !data.isEmpty,
+              let src = CGImageSourceCreateWithData(data as CFData, nil)
+        else { return nil }
+        let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any]
+        let orientation = (props?[kCGImagePropertyOrientation] as? UInt32) ?? 1
+        let w = (props?[kCGImagePropertyPixelWidth] as? Int) ?? 0
+        let h = (props?[kCGImagePropertyPixelHeight] as? Int) ?? 0
+        let isJpeg = (CGImageSourceGetType(src) as String?) == UTType.jpeg.identifier
+
+        // Fast path: upright JPEG already within size cap -> embed directly without recompression
+        if isJpeg && orientation == 1 && max(w, h) <= maxPixelSize,
+           let direct = CGImageSourceCreateImageAtIndex(src, 0, nil) {
+            return direct
+        }
+
+        let opts: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
+        ]
+        guard let oriented = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else {
+            return nil
+        }
+
+        // Re-encode oriented thumbnail as JPEG so CGContext embeds DCT-compressed image stream in PDF
+        let jpegBuf = NSMutableData()
+        if let dest = CGImageDestinationCreateWithData(jpegBuf, UTType.jpeg.identifier as CFString, 1, nil) {
+            let destOpts: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: 0.72]
+            CGImageDestinationAddImage(dest, oriented, destOpts as CFDictionary)
+            if CGImageDestinationFinalize(dest),
+               let reSrc = CGImageSourceCreateWithData(jpegBuf as CFData, nil),
+               let reImg = CGImageSourceCreateImageAtIndex(reSrc, 0, nil) {
+                return reImg
+            }
+        }
+        return oriented
+    }
+
+    private static func aspectFitRect(imageWidth: CGFloat, imageHeight: CGFloat, in container: CGRect) -> CGRect {
+        guard imageWidth > 0, imageHeight > 0 else { return container }
+        let scale = min(container.width / imageWidth, container.height / imageHeight)
+        let w = imageWidth * scale
+        let h = imageHeight * scale
+        return CGRect(
+            x: container.minX + (container.width - w) * 0.5,
+            y: container.minY + (container.height - h) * 0.5,
+            width: w,
+            height: h
+        )
     }
 
     private static func makeQRCodeImage(from string: String) -> CGImage? {
@@ -383,12 +481,49 @@ public enum PdfReportGenerator {
             kCTFontAttributeName: font,
             kCTForegroundColorAttributeName: color
         ]
-        let attributed = CFAttributedStringCreate(kCFAllocatorDefault, text as CFString, attrs as CFDictionary)!
+        guard let attributed = CFAttributedStringCreate(kCFAllocatorDefault, text as CFString, attrs as CFDictionary) else {
+            return
+        }
         let line = CTLineCreateWithAttributedString(attributed)
         ctx.saveGState()
         ctx.textMatrix = .identity
         ctx.textPosition = CGPoint(x: x, y: y)
         CTLineDraw(line, ctx)
         ctx.restoreGState()
+    }
+
+    @discardableResult
+    private static func drawWrappedText(
+        _ ctx: CGContext,
+        _ text: String,
+        rect: CGRect,
+        size: CGFloat,
+        bold: Bool,
+        color: CGColor,
+        serif: Bool = false
+    ) -> CGFloat {
+        let font = resolveEmbeddedFont(size: size, bold: bold, serif: serif)
+        let attrs: [CFString: Any] = [
+            kCTFontAttributeName: font,
+            kCTForegroundColorAttributeName: color
+        ]
+        guard let attributed = CFAttributedStringCreate(kCFAllocatorDefault, text as CFString, attrs as CFDictionary) else {
+            return 0
+        }
+        let framesetter = CTFramesetterCreateWithAttributedString(attributed)
+        let suggested = CTFramesetterSuggestFrameSizeWithConstraints(
+            framesetter,
+            CFRangeMake(0, 0),
+            nil,
+            CGSize(width: rect.width, height: rect.height),
+            nil
+        )
+        let path = CGPath(rect: rect, transform: nil)
+        let frame = CTFramesetterCreateFrame(framesetter, CFRangeMake(0, 0), path, nil)
+        ctx.saveGState()
+        ctx.textMatrix = .identity
+        CTFrameDraw(frame, ctx)
+        ctx.restoreGState()
+        return suggested.height
     }
 }

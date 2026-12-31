@@ -13,12 +13,19 @@ public struct ReportOverviewView: View {
     @State private var captureRoomTarget: RoomRecord?
     @State private var detailRoomTarget: RoomRecord?
     @State private var annotateTarget: (roomId: String, media: MediaRecord)?
+    @State private var pendingAfterDismiss: PendingTransition?
     @State private var showDamagesAndMeters = false
     @State private var showTurkeyDetails = false
     @State private var showApprovalSheet = false
     @State private var showPaywall = false
     @State private var showAddRoomPrompt = false
+    @State private var showDeleteReportConfirm = false
     @State private var customRoomName = ""
+
+    private enum PendingTransition {
+        case capture(RoomRecord)
+        case annotate(String, MediaRecord)
+    }
 
     public init(
         store: KiraKanitStore,
@@ -65,11 +72,25 @@ public struct ReportOverviewView: View {
                         heroCard(report: report)
                         roomsSection(report: report)
                     } else {
-                        ContentUnavailableView(
-                            "Henüz tutanak yok",
-                            systemImage: "doc.text",
-                            description: Text("Giriş tutanağı başlatarak ilk mülkünüzü ekleyin.")
-                        )
+                        VStack(spacing: 16) {
+                            ContentUnavailableView(
+                                "Henüz tutanak yok",
+                                systemImage: "doc.text",
+                                description: Text("Yeni giriş tutanağı oluşturarak ilk mülkünüzü kaydedin.")
+                            )
+                            Button {
+                                showPropertyForm = true
+                            } label: {
+                                Text("Yeni giriş tutanağı oluştur")
+                                    .font(KiraKanitFont.body(15, weight: .semibold))
+                                    .foregroundStyle(KiraKanitTokens.Colors.onPrimary(for: scheme))
+                                    .padding(.horizontal, 20)
+                                    .frame(minHeight: 48)
+                                    .background(KiraKanitTokens.Colors.primary(for: scheme), in: RoundedRectangle(cornerRadius: 14))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.top, 48)
                     }
                 }
                 .padding(.horizontal, KiraKanitTokens.Spacing.lg)
@@ -77,38 +98,54 @@ public struct ReportOverviewView: View {
                 .padding(.bottom, 96)
             }
 
-            Button {
-                if let report = store.activeReport,
-                   let target = report.rooms.first(where: { !$0.isCompleted }) ?? report.rooms.first {
-                    openCapture(for: target, in: report)
+            if let report = store.activeReport, report.status != .locked {
+                Button {
+                    if let target = report.rooms.first(where: { !$0.isCompleted }) ?? report.rooms.first {
+                        openCapture(for: target, in: report)
+                    }
+                } label: {
+                    Image(systemName: "camera")
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundStyle(KiraKanitTokens.Colors.onPrimary(for: scheme))
+                        .frame(width: 64, height: 64)
                 }
-            } label: {
-                Image(systemName: "camera")
-                    .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 64, height: 64)
+                .kiraGlassCircle(tint: KiraKanitTokens.Colors.primary(for: scheme))
+                .accessibilityLabel("Oda çek")
+                .padding(.trailing, KiraKanitTokens.Spacing.lg)
+                .padding(.bottom, KiraKanitTokens.Spacing.md)
             }
-            .kiraGlassCircle(tint: KiraKanitTokens.Colors.primary(for: scheme))
-            .accessibilityLabel("Oda çek")
-            .padding(.trailing, KiraKanitTokens.Spacing.lg)
-            .padding(.bottom, KiraKanitTokens.Spacing.md)
         }
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showPropertyForm) {
             PropertyFormView(store: store)
         }
-        .sheet(item: $detailRoomTarget) { room in
+        .sheet(item: $detailRoomTarget, onDismiss: {
+            guard let transition = pendingAfterDismiss, let report = store.activeReport else { return }
+            pendingAfterDismiss = nil
+            switch transition {
+            case .capture(let rm):
+                openCapture(for: rm, in: report)
+            case .annotate(let rmId, let media):
+                annotateTarget = (rmId, media)
+            }
+        }) { room in
             if let report = store.activeReport {
                 RoomDetailView(
                     store: store,
                     reportId: report.id,
                     roomId: room.id,
-                    onStartCapture: { openCapture(for: room, in: report) },
-                    onAnnotateMedia: { media in annotateTarget = (room.id, media) }
+                    uploadQueue: uploadQueue,
+                    onStartCapture: { pendingAfterDismiss = .capture(room) },
+                    onAnnotateMedia: { media in pendingAfterDismiss = .annotate(room.id, media) }
                 )
             }
         }
-        .fullScreenCover(item: $captureRoomTarget) { room in
+        .fullScreenCover(item: $captureRoomTarget, onDismiss: {
+            if case .annotate(let rmId, let media) = pendingAfterDismiss {
+                pendingAfterDismiss = nil
+                annotateTarget = (rmId, media)
+            }
+        }) { room in
             if let report = store.activeReport {
                 GuidedCaptureView(
                     store: store,
@@ -117,8 +154,8 @@ public struct ReportOverviewView: View {
                     uploadQueue: uploadQueue,
                     authManager: authManager,
                     onAnnotateLastPhoto: { media in
+                        pendingAfterDismiss = .annotate(room.id, media)
                         captureRoomTarget = nil
-                        annotateTarget = (room.id, media)
                     }
                 )
             }
@@ -175,6 +212,17 @@ public struct ReportOverviewView: View {
                 customRoomName = ""
             }
         }
+        .alert("Bu tutanak silinsin mi?", isPresented: $showDeleteReportConfirm) {
+            Button("Vazgeç", role: .cancel) {}
+            Button("Sil", role: .destructive) {
+                if let report = store.activeReport {
+                    uploadQueue.removeJobs(forReportId: report.id)
+                    store.deleteReport(id: report.id)
+                }
+            }
+        } message: {
+            Text("Seçili tutanak ve yalnızca bu tutanağa bağlı cihaz içi fotoğraf/videolar silinir.")
+        }
     }
 
     private func headerRow(report: InspectionReport) -> some View {
@@ -184,34 +232,36 @@ public struct ReportOverviewView: View {
                     .font(KiraKanitFont.body(13, weight: .semibold, relativeTo: .caption))
                     .tracking(0.4)
                     .foregroundStyle(KiraKanitTokens.Colors.muted(for: scheme))
-                if store.reports.count > 1 {
-                    Menu {
-                        ForEach(store.reports) { item in
-                            Button {
-                                store.selectReport(id: item.id)
-                            } label: {
-                                Label(
-                                    "\(item.propertyLabel) · \(item.kind.labelTR) v\(item.version)",
-                                    systemImage: item.id == report.id ? "checkmark" : "doc.text"
-                                )
-                            }
-                        }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Text(report.propertyLabel)
-                                .font(KiraKanitFont.serif(KiraKanitTokens.Typography.pageTitleSize, bold: true, relativeTo: .largeTitle))
-                                .foregroundStyle(KiraKanitTokens.Colors.ink(for: scheme))
-                            Image(systemName: "chevron.down.circle.fill")
-                                .font(.title3)
-                                .foregroundStyle(KiraKanitTokens.Colors.primary(for: scheme))
+                Menu {
+                    ForEach(store.reports) { item in
+                        Button {
+                            store.selectReport(id: item.id)
+                        } label: {
+                            Label(
+                                "\(item.propertyLabel) · \(item.kind.labelTR) v\(item.version)",
+                                systemImage: item.id == report.id ? "checkmark" : "doc.text"
+                            )
                         }
                     }
-                    .accessibilityLabel("Tutanak seç")
-                } else {
-                    Text(report.propertyLabel)
-                        .font(KiraKanitFont.serif(KiraKanitTokens.Typography.pageTitleSize, bold: true, relativeTo: .largeTitle))
-                        .foregroundStyle(KiraKanitTokens.Colors.ink(for: scheme))
+                    Divider()
+                    Button(role: .destructive) {
+                        showDeleteReportConfirm = true
+                    } label: {
+                        Label("Seçili tutanağı sil", systemImage: "trash")
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(report.propertyLabel)
+                            .font(KiraKanitFont.serif(KiraKanitTokens.Typography.pageTitleSize, bold: true, relativeTo: .largeTitle))
+                            .foregroundStyle(KiraKanitTokens.Colors.ink(for: scheme))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                        Image(systemName: "chevron.down.circle.fill")
+                            .font(.title3)
+                            .foregroundStyle(KiraKanitTokens.Colors.primary(for: scheme))
+                    }
                 }
+                .accessibilityLabel("Tutanak seç veya sil")
             }
             Spacer()
             Button {
@@ -245,7 +295,7 @@ public struct ReportOverviewView: View {
                 .tracking(0.4)
                 .foregroundStyle(KiraKanitTokens.Colors.muted(for: scheme))
 
-            Text("\(report.totalRoomCount) alandan \(report.completedRoomCount)'si çekildi")
+            Text("\(report.completedRoomCount)/\(report.totalRoomCount) alan çekildi")
                 .font(KiraKanitFont.serif(KiraKanitTokens.Typography.heroTitleSize, bold: false, relativeTo: .title))
                 .foregroundStyle(KiraKanitTokens.Colors.ink(for: scheme))
                 .contentTransition(.numericText())
@@ -257,11 +307,11 @@ public struct ReportOverviewView: View {
                     } label: {
                         Text(room.name)
                             .font(KiraKanitFont.body(KiraKanitTokens.Typography.chipSize, weight: .semibold, relativeTo: .footnote))
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 6)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
                             .foregroundStyle(
                                 room.isCompleted
-                                    ? Color.white
+                                    ? KiraKanitTokens.Colors.onPrimary(for: scheme)
                                     : KiraKanitTokens.Colors.primary(for: scheme)
                             )
                             .background(
@@ -276,7 +326,9 @@ public struct ReportOverviewView: View {
                             )
                     }
                     .buttonStyle(.plain)
-                    .frame(minHeight: 36)
+                    .frame(minHeight: 44)
+                    .accessibilityLabel(room.name)
+                    .accessibilityValue(room.isCompleted ? "Tamamlandı, \(room.photoCount) medya" : "Henüz çekilmedi")
                 }
             }
 
@@ -302,33 +354,19 @@ public struct ReportOverviewView: View {
 
     private func roomsSection(report: InspectionReport) -> some View {
         VStack(alignment: .leading, spacing: KiraKanitTokens.Spacing.sm) {
-            HStack {
-                Text("Odalar")
-                    .font(KiraKanitFont.body(KiraKanitTokens.Typography.sectionTitleSize, weight: .bold, relativeTo: .title3))
-                    .foregroundStyle(KiraKanitTokens.Colors.ink(for: scheme))
-                Spacer()
-                HStack(spacing: 12) {
-                    Button {
-                        showTurkeyDetails = true
-                    } label: {
-                        Label("Teslim", systemImage: "key.fill")
-                            .font(KiraKanitFont.body(13, weight: .semibold))
-                            .foregroundStyle(KiraKanitTokens.Colors.primary(for: scheme))
-                    }
-                    Button {
-                        showDamagesAndMeters = true
-                    } label: {
-                        Label("Hasar & Sayaç", systemImage: "gauge.with.needle")
-                            .font(KiraKanitFont.body(13, weight: .semibold))
-                            .foregroundStyle(KiraKanitTokens.Colors.pendingText(for: scheme))
-                    }
-                    Button {
-                        showAddRoomPrompt = true
-                    } label: {
-                        Label("Oda ekle", systemImage: "plus")
-                            .font(KiraKanitFont.body(13, weight: .semibold))
-                            .foregroundStyle(KiraKanitTokens.Colors.primary(for: scheme))
-                    }
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    Text("Odalar")
+                        .font(KiraKanitFont.body(KiraKanitTokens.Typography.sectionTitleSize, weight: .bold, relativeTo: .title3))
+                        .foregroundStyle(KiraKanitTokens.Colors.ink(for: scheme))
+                    Spacer()
+                    roomsActionButtons(report: report)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Odalar")
+                        .font(KiraKanitFont.body(KiraKanitTokens.Typography.sectionTitleSize, weight: .bold, relativeTo: .title3))
+                        .foregroundStyle(KiraKanitTokens.Colors.ink(for: scheme))
+                    roomsActionButtons(report: report)
                 }
             }
 
@@ -375,6 +413,34 @@ public struct ReportOverviewView: View {
         }
     }
 
+    private func roomsActionButtons(report: InspectionReport) -> some View {
+        HStack(spacing: 12) {
+            Button {
+                showTurkeyDetails = true
+            } label: {
+                Label("Teslim", systemImage: "key.fill")
+                    .font(KiraKanitFont.body(13, weight: .semibold))
+                    .foregroundStyle(KiraKanitTokens.Colors.primary(for: scheme))
+            }
+            Button {
+                showDamagesAndMeters = true
+            } label: {
+                Label("Hasar & Sayaç", systemImage: "gauge.with.needle")
+                    .font(KiraKanitFont.body(13, weight: .semibold))
+                    .foregroundStyle(KiraKanitTokens.Colors.pendingText(for: scheme))
+            }
+            if report.status != .locked {
+                Button {
+                    showAddRoomPrompt = true
+                } label: {
+                    Label("Oda ekle", systemImage: "plus")
+                        .font(KiraKanitFont.body(13, weight: .semibold))
+                        .foregroundStyle(KiraKanitTokens.Colors.primary(for: scheme))
+                }
+            }
+        }
+    }
+
     private func roomSubtitle(_ room: RoomRecord) -> String {
         if room.isMetersArea && !room.isCompleted {
             return "Elektrik, su, doğalgaz"
@@ -383,9 +449,9 @@ public struct ReportOverviewView: View {
             return "Henüz çekilmedi"
         }
         if room.noteCount > 0 {
-            return "\(room.photoCount) fotoğraf · \(room.noteCount) hasar notu"
+            return "\(room.photoCount) medya · \(room.noteCount) hasar notu"
         }
-        return "\(room.photoCount) fotoğraf"
+        return "\(room.photoCount) medya"
     }
 
     private func roomStatusBadge(_ room: RoomRecord) -> String {
@@ -414,7 +480,7 @@ public struct ReportOverviewView: View {
 
     private func statusLineText(for status: ReportStatus) -> String {
         switch status {
-        case .sent: return "Ev sahibinin onayı bekleniyor"
+        case .sent: return "Karşı tarafın onayı bekleniyor"
         case .approved, .locked: return "İki taraf onayladı · Kilitli"
         case .disputed: return "İtiraz notu eklendi"
         case .draft: return "Taslak · Çekim sürüyor"

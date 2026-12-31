@@ -16,6 +16,7 @@ public struct DamageAnnotationView: View {
     @State private var note = ""
     @State private var existedAtMoveIn = false
     @State private var saveTrigger = 0
+    @State private var didSave = false
 
     public init(store: KiraKanitStore, reportId: String, roomId: String, media: MediaRecord) {
         self.store = store
@@ -54,6 +55,17 @@ public struct DamageAnnotationView: View {
                         )
                     }
                     .aspectRatio(4.0 / 3.0, contentMode: .fit)
+                    .accessibilityElement()
+                    .accessibilityLabel("Hasar işaretleme alanı")
+                    .accessibilityValue("Yatay yüzde \(Int(circle.centerX * 100)), dikey yüzde \(Int(circle.centerY * 100))")
+                    .accessibilityAdjustableAction { direction in
+                        let delta: Double = direction == .increment ? 0.08 : -0.08
+                        circle = NormalizedCircle(
+                            centerX: min(max(circle.centerX + delta, 0.05), 0.95),
+                            centerY: circle.centerY,
+                            radius: circle.radius
+                        )
+                    }
 
                     HStack {
                         Text("Daire boyutu")
@@ -66,6 +78,7 @@ public struct DamageAnnotationView: View {
                             in: 0.05...0.35
                         )
                         .tint(KiraKanitTokens.Colors.primary(for: scheme))
+                        .accessibilityLabel("Hasar dairesi yarıçapı")
                     }
 
                     VStack(alignment: .leading, spacing: 8) {
@@ -91,6 +104,7 @@ public struct DamageAnnotationView: View {
                                         )
                                 }
                                 .buttonStyle(.plain)
+                                .frame(minHeight: 44)
                             }
                         }
                     }
@@ -115,18 +129,21 @@ public struct DamageAnnotationView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Kaydet") {
+                        guard !didSave else { return }
+                        didSave = true
                         store.addDamage(
                             reportId: reportId,
                             roomId: roomId,
                             mediaId: media.id,
                             circle: circle,
-                            note: note.isEmpty ? severity.labelTR : note,
+                            note: note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? severity.labelTR : note,
                             severity: severity,
                             existedAtMoveIn: existedAtMoveIn
                         )
                         saveTrigger += 1
                         dismiss()
                     }
+                    .disabled(didSave)
                 }
             }
         }
@@ -134,11 +151,8 @@ public struct DamageAnnotationView: View {
 
     @ViewBuilder
     private var photoPreviewSurface: some View {
-        if let data = store.loadMediaData(filename: media.localFilename),
-           let uiImage = UIImage(data: data) {
-            Image(uiImage: uiImage)
-                .resizable()
-                .scaledToFill()
+        if let fileURL = store.mediaFileURL(filename: media.localFilename) {
+            AsyncMediaImageView(fileURL: fileURL, maxPixelSize: 1000)
         } else {
             ZStack {
                 KiraKanitTokens.Colors.surfaceSubtle(for: scheme)
@@ -158,6 +172,7 @@ public struct DamageAnnotationView: View {
 public struct DamagesAndMetersView: View {
     @Bindable var store: KiraKanitStore
     @Environment(\.colorScheme) private var scheme
+    @FocusState private var keyboardFocused: Bool
 
     public init(store: KiraKanitStore) {
         self.store = store
@@ -168,7 +183,7 @@ public struct DamagesAndMetersView: View {
             if let report = store.activeReport {
                 Section("Sayaçlar (OCR Onaylı)") {
                     ForEach(report.meters) { meter in
-                        MeterRowEditor(store: store, reportId: report.id, meter: meter)
+                        MeterRowEditor(store: store, reportId: report.id, meter: meter, isLocked: report.status == .locked)
                     }
                 }
 
@@ -203,6 +218,7 @@ public struct DamagesAndMetersView: View {
             }
         }
         .navigationTitle("Hasar ve Sayaçlar")
+        .scrollDismissesKeyboard(.interactively)
     }
 }
 
@@ -210,15 +226,17 @@ private struct MeterRowEditor: View {
     @Bindable var store: KiraKanitStore
     let reportId: String
     let meter: MeterReading
+    let isLocked: Bool
     @State private var draftValue: String
     @State private var draftSubscriberNo: String
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var ocrBusy = false
 
-    init(store: KiraKanitStore, reportId: String, meter: MeterReading) {
+    init(store: KiraKanitStore, reportId: String, meter: MeterReading, isLocked: Bool) {
         self.store = store
         self.reportId = reportId
         self.meter = meter
+        self.isLocked = isLocked
         _draftValue = State(initialValue: meter.value)
         _draftSubscriberNo = State(initialValue: meter.subscriberNo)
     }
@@ -238,32 +256,49 @@ private struct MeterRowEditor: View {
                     .keyboardType(.decimalPad)
                     .multilineTextAlignment(.trailing)
                     .frame(width: 96)
-                    .onSubmit {
-                        store.updateMeter(reportId: reportId, kind: meter.kind, value: draftValue, subscriberNo: draftSubscriberNo, ocrConfirmed: true)
+                    .disabled(isLocked)
+                    .accessibilityLabel("\(meter.kind.labelTR) endeks değeri (\(meter.kind.unit))")
+                    .onChange(of: draftValue) { _, newValue in
+                        if !isLocked && newValue != meter.value {
+                            store.updateMeter(reportId: reportId, kind: meter.kind, value: newValue, subscriberNo: draftSubscriberNo, ocrConfirmed: meter.ocrConfirmed)
+                        }
                     }
                 Button("Onayla") {
                     store.updateMeter(reportId: reportId, kind: meter.kind, value: draftValue, subscriberNo: draftSubscriberNo, ocrConfirmed: true)
                 }
                 .buttonStyle(.bordered)
+                .disabled(isLocked)
             }
             TextField("Tesisat / Abone No (isteğe bağlı, ör. İSKİ / İGDAŞ)", text: $draftSubscriberNo)
                 .font(KiraKanitFont.body(12.5))
                 .textInputAutocapitalization(.characters)
-                .onSubmit {
-                    store.updateMeter(reportId: reportId, kind: meter.kind, value: draftValue, subscriberNo: draftSubscriberNo, ocrConfirmed: meter.ocrConfirmed)
+                .disabled(isLocked)
+                .accessibilityLabel("\(meter.kind.labelTR) tesisat veya abone numarası")
+                .onChange(of: draftSubscriberNo) { _, newValue in
+                    if !isLocked && newValue != meter.subscriberNo {
+                        store.updateMeter(reportId: reportId, kind: meter.kind, value: draftValue, subscriberNo: newValue, ocrConfirmed: meter.ocrConfirmed)
+                    }
                 }
-            HStack {
-                PhotosPicker(selection: $selectedPhoto, matching: .images) {
-                    Label(ocrBusy ? "OCR okunuyor..." : "Fotoğraftan OCR oku", systemImage: "text.viewfinder")
-                        .font(KiraKanitFont.body(12.5, weight: .semibold))
+            if !isLocked {
+                HStack {
+                    PhotosPicker(selection: $selectedPhoto, matching: .images) {
+                        Label(ocrBusy ? "OCR okunuyor..." : "Fotoğraftan OCR oku", systemImage: "text.viewfinder")
+                            .font(KiraKanitFont.body(12.5, weight: .semibold))
+                    }
+                    .disabled(ocrBusy)
                 }
-                .disabled(ocrBusy)
             }
+        }
+        .onChange(of: meter.value) { _, external in
+            if external != draftValue { draftValue = external }
+        }
+        .onChange(of: meter.subscriberNo) { _, external in
+            if external != draftSubscriberNo { draftSubscriberNo = external }
         }
         .onChange(of: selectedPhoto) { _, item in
             guard let item else { return }
             ocrBusy = true
-            Task {
+            Task { @MainActor in
                 if let data = try? await item.loadTransferable(type: Data.self),
                    let recognized = await MeterOcrExtractor.recognizeMeterReading(from: data) {
                     draftValue = recognized

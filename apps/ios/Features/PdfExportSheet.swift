@@ -5,6 +5,23 @@ import SwiftUI
 public enum ReportPdfBuilder {
     @MainActor
     public static func buildPdf(for report: InspectionReport, store: KiraKanitStore) -> (filename: String, data: Data) {
+        let request = makeBuildRequest(for: report, mediaDir: store.mediaDirectoryURL)
+        return executeBuild(request: request)
+    }
+
+    public static func buildPdfAsync(for report: InspectionReport, mediaDir: URL) async -> (filename: String, data: Data) {
+        let request = makeBuildRequest(for: report, mediaDir: mediaDir)
+        return await Task.detached(priority: .userInitiated) {
+            executeBuild(request: request)
+        }.value
+    }
+
+    private struct BuildRequest: Sendable {
+        let filename: String
+        let input: PdfReportInput
+    }
+
+    private static func makeBuildRequest(for report: InspectionReport, mediaDir: URL) -> BuildRequest {
         let isoDateFormatter = DateFormatter()
         isoDateFormatter.locale = Locale(identifier: "en_US_POSIX")
         isoDateFormatter.dateFormat = "yyyy-MM-dd"
@@ -14,6 +31,11 @@ public enum ReportPdfBuilder {
         displayDateFormatter.locale = Locale(identifier: "tr_TR")
         displayDateFormatter.dateStyle = .long
         let dateDisplay = displayDateFormatter.string(from: report.createdAt)
+
+        let photoTimeFormatter = DateFormatter()
+        photoTimeFormatter.locale = Locale(identifier: "tr_TR")
+        photoTimeFormatter.dateStyle = .short
+        photoTimeFormatter.timeStyle = .short
 
         let filename = IntegrityEngine.buildPdfFilename(
             city: report.city,
@@ -25,19 +47,36 @@ public enum ReportPdfBuilder {
         var photoInputs: [PdfReportPhotoInput] = []
         for room in report.rooms {
             for media in room.media {
-                let bytes = store.loadMediaData(filename: media.localFilename)
-                    ?? PdfReportGenerator.makeSyntheticJpeg(width: 400, height: 300, seed: abs(media.id.hashValue % 999) + 1, quality: 0.65)
+                let isVideo = media.kind == "video"
+                let bytes: Data
+                if isVideo {
+                    bytes = Data()
+                } else if !media.localFilename.isEmpty,
+                          let loaded = try? Data(contentsOf: mediaDir.appendingPathComponent(media.localFilename)) {
+                    bytes = loaded
+                } else if report.id == "demo-kadikoy-giris" {
+                    bytes = PdfReportGenerator.makeSyntheticJpeg(
+                        width: 400,
+                        height: 300,
+                        seed: abs(media.id.hashValue % 999) + 1,
+                        quality: 0.65
+                    )
+                } else {
+                    bytes = Data()
+                }
                 let stepLabel = CaptureStep.standardSteps.first(where: { $0.key == media.stepKey })?.titleTR ?? media.stepKey
                 let matchingDamages = room.damages.filter { $0.mediaId == media.id }
                 let notes = matchingDamages.map { $0.existedAtMoveIn ? "\($0.note) (Girişte vardı)" : $0.note }
                 let circles = matchingDamages.map(\.circle)
+                let capturedDisplay = photoTimeFormatter.string(from: media.capturedAtDevice)
                 photoInputs.append(
                     PdfReportPhotoInput(
                         roomName: room.name,
                         stepLabel: stepLabel,
-                        capturedAtDisplay: dateDisplay,
+                        capturedAtDisplay: capturedDisplay,
                         sha256Prefix: String(media.sha256.prefix(16)),
                         jpegData: bytes,
+                        isVideo: isVideo,
                         damageNotes: notes,
                         damageCircles: circles
                     )
@@ -96,7 +135,11 @@ public enum ReportPdfBuilder {
             photos: photoInputs
         )
 
-        return (filename, PdfReportGenerator.generate(input: input))
+        return BuildRequest(filename: filename, input: input)
+    }
+
+    private static func executeBuild(request: BuildRequest) -> (filename: String, data: Data) {
+        (request.filename, PdfReportGenerator.generate(input: request.input))
     }
 }
 
@@ -137,11 +180,18 @@ public struct PdfPreviewSheet: View {
                 }
             }
             .task {
-                let built = ReportPdfBuilder.buildPdf(for: report, store: store)
+                let mediaDir = store.mediaDirectoryURL
+                let built = await ReportPdfBuilder.buildPdfAsync(for: report, mediaDir: mediaDir)
                 pdfData = built.data
-                let url = FileManager.default.temporaryDirectory.appendingPathComponent(built.filename)
-                try? built.data.write(to: url, options: .atomic)
+                let url = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("kk-\(UUID().uuidString)-\(built.filename)")
+                try? built.data.write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
                 exportURL = url
+            }
+            .onDisappear {
+                if let url = exportURL {
+                    try? FileManager.default.removeItem(at: url)
+                }
             }
         }
     }
@@ -150,14 +200,24 @@ public struct PdfPreviewSheet: View {
 private struct PdfKitRepresentable: UIViewRepresentable {
     let data: Data
 
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
     func makeUIView(context: Context) -> PDFView {
         let view = PDFView()
         view.autoScales = true
+        context.coordinator.lastByteCount = data.count
         view.document = PDFDocument(data: data)
         return view
     }
 
     func updateUIView(_ uiView: PDFView, context: Context) {
-        uiView.document = PDFDocument(data: data)
+        if context.coordinator.lastByteCount != data.count || uiView.document == nil {
+            context.coordinator.lastByteCount = data.count
+            uiView.document = PDFDocument(data: data)
+        }
+    }
+
+    final class Coordinator {
+        var lastByteCount: Int = -1
     }
 }

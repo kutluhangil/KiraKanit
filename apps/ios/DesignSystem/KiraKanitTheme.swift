@@ -1,5 +1,12 @@
 import SwiftUI
 
+public extension KiraKanitTokens.Colors {
+    /// High-contrast foreground on `primary(for: scheme)` across Light (#FFFFFF on deep navy) and Dark (#0B121D on sky blue).
+    static func onPrimary(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(red: 0.0431, green: 0.0706, blue: 0.1137) : .white
+    }
+}
+
 public enum KiraKanitFont {
     public static func serif(_ size: CGFloat, bold: Bool = false, relativeTo textStyle: Font.TextStyle = .title) -> Font {
         let name = bold ? "SourceSerif4-Bold" : "SourceSerif4-SemiBold"

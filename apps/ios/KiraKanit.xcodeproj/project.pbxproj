@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		031CB8046F8690121A476713 /* MeterOcrExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3475AC15F5758382B8A790DD /* MeterOcrExtractor.swift */; };
+		065D814BD2DDA27F7D1A4B94 /* ImageThumbnailCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79BC58BCDE351747022265B8 /* ImageThumbnailCache.swift */; };
 		09165754751C4EFD5424AF26 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1253941EBD26FF9487EAC1C4 /* Models.swift */; };
 		11871847CB6A3D4F061DB53E /* KiraKanitCore in Frameworks */ = {isa = PBXBuildFile; productRef = 59608AA5BFABAB0129A211A1 /* KiraKanitCore */; };
 		24AD1E22859353C33D4CD6B6 /* UploadQueueManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 365FD07339892883463408E2 /* UploadQueueManager.swift */; };
@@ -29,6 +30,7 @@
 		7DBF65A5FB2EC1013BB494E0 /* inter_400.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9703AF367DE593EF0D839488 /* inter_400.ttf */; };
 		84A68F02D64B81B1026745DF /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 8FD277C2465C03241C7F249F /* Assets.xcassets */; };
 		9059006A4B9DCB5759C0A3B3 /* PropertyFormView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60CD82B455EDC6D817087136 /* PropertyFormView.swift */; };
+		9502341F613B22738F0DA17E /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B5B88026254F70754B127862 /* PrivacyInfo.xcprivacy */; };
 		9DBE03E8EDD66A4C359A2311 /* DamageAndMetersViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 466C57E577836B750F45429B /* DamageAndMetersViews.swift */; };
 		AFCFEE8B9C8D98BDCA9C90AA /* PurchaseManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12DB33CD714F46AC45070118 /* PurchaseManager.swift */; };
 		B0F711A6617AD9F7C5821633 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1836C8AD616F164463BD7268 /* RootView.swift */; };
@@ -63,6 +65,7 @@
 		10ACF3E7B9674C9F942E74AC /* Tokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tokens.swift; sourceTree = "<group>"; };
 		1253941EBD26FF9487EAC1C4 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		12DB33CD714F46AC45070118 /* PurchaseManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PurchaseManager.swift; sourceTree = "<group>"; };
+		161CB79D98B91BC23E877A78 /* KiraKanit.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = KiraKanit.entitlements; sourceTree = "<group>"; };
 		1836C8AD616F164463BD7268 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		1C89E47FEA32AAB220C36AF4 /* ApprovalAndPaywallViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApprovalAndPaywallViews.swift; sourceTree = "<group>"; };
 		1E6207E8C5108C855F951FA3 /* KiraKanitUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = KiraKanitUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -81,11 +84,13 @@
 		57A7428E1F272BC50BC10BE0 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		5835CE01D402606E3C5E5137 /* PdfExportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PdfExportSheet.swift; sourceTree = "<group>"; };
 		60CD82B455EDC6D817087136 /* PropertyFormView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PropertyFormView.swift; sourceTree = "<group>"; };
+		79BC58BCDE351747022265B8 /* ImageThumbnailCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageThumbnailCache.swift; sourceTree = "<group>"; };
 		8D6E148C90C84004FA28C9DD /* CameraCaptureBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraCaptureBridge.swift; sourceTree = "<group>"; };
 		8FD277C2465C03241C7F249F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		93AFEE523D934B888C092418 /* inter_500.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = inter_500.ttf; sourceTree = "<group>"; };
 		9703AF367DE593EF0D839488 /* inter_400.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = inter_400.ttf; sourceTree = "<group>"; };
 		A5A36E6DDE2086252526B1C3 /* LocationDistrictProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationDistrictProvider.swift; sourceTree = "<group>"; };
+		B5B88026254F70754B127862 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		B7DE8E8D662F6DD8E14BE3B4 /* ReportOverviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportOverviewView.swift; sourceTree = "<group>"; };
 		B9FB89B2B5DAF80E864EA229 /* KiraKanitApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KiraKanitApp.swift; sourceTree = "<group>"; };
 		BAFA88F8F0E082B5C8BE7CB6 /* source_serif_4_700.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = source_serif_4_700.ttf; sourceTree = "<group>"; };
@@ -175,6 +180,7 @@
 			isa = PBXGroup;
 			children = (
 				32D70F62BB9D911AF3CF23C7 /* CloudClient.swift */,
+				79BC58BCDE351747022265B8 /* ImageThumbnailCache.swift */,
 				A5A36E6DDE2086252526B1C3 /* LocationDistrictProvider.swift */,
 				3475AC15F5758382B8A790DD /* MeterOcrExtractor.swift */,
 				1253941EBD26FF9487EAC1C4 /* Models.swift */,
@@ -223,7 +229,9 @@
 			children = (
 				8FD277C2465C03241C7F249F /* Assets.xcassets */,
 				57A7428E1F272BC50BC10BE0 /* Info.plist */,
+				161CB79D98B91BC23E877A78 /* KiraKanit.entitlements */,
 				B9FB89B2B5DAF80E864EA229 /* KiraKanitApp.swift */,
+				B5B88026254F70754B127862 /* PrivacyInfo.xcprivacy */,
 				01FF5A8EA6037FEEFA0DD86D /* Resources */,
 			);
 			path = App;
@@ -309,6 +317,7 @@
 				TargetAttributes = {
 					3F37D5878C33186F79F30741 = {
 						DevelopmentTeam = 524A9HK5YP;
+						ProvisioningStyle = Automatic;
 					};
 					5E60995ECB77FDB02A0CCFAF = {
 						TestTargetID = 3F37D5878C33186F79F30741;
@@ -316,7 +325,7 @@
 				};
 			};
 			buildConfigurationList = A4185F1EBD0C567548CD73E0 /* Build configuration list for PBXProject "KiraKanit" */;
-			developmentRegion = en;
+			developmentRegion = tr;
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				Base,
@@ -347,6 +356,7 @@
 			files = (
 				84A68F02D64B81B1026745DF /* Assets.xcassets in Resources */,
 				636960813ADC8460FA7B82D1 /* Localizable.xcstrings in Resources */,
+				9502341F613B22738F0DA17E /* PrivacyInfo.xcprivacy in Resources */,
 				7DBF65A5FB2EC1013BB494E0 /* inter_400.ttf in Resources */,
 				B465667F34422D3EA3A13334 /* inter_500.ttf in Resources */,
 				4A8C6CD944E373413702B609 /* inter_600.ttf in Resources */,
@@ -368,6 +378,7 @@
 				FFF2B80A4DA0F7D169685F87 /* CloudClient.swift in Sources */,
 				9DBE03E8EDD66A4C359A2311 /* DamageAndMetersViews.swift in Sources */,
 				71FBCC999199DA6A012B9B58 /* GuidedCaptureView.swift in Sources */,
+				065D814BD2DDA27F7D1A4B94 /* ImageThumbnailCache.swift in Sources */,
 				FC61263357FC16C08C5F4806 /* KiraKanitApp.swift in Sources */,
 				41AC2CFCB34A84D290CA8F8E /* KiraKanitTheme.swift in Sources */,
 				5B9E053CC81F95823BE3CBDC /* LocationDistrictProvider.swift in Sources */,
@@ -441,7 +452,9 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/KiraKanit.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 524A9HK5YP;
 				INFOPLIST_FILE = App/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -460,7 +473,9 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/KiraKanit.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 524A9HK5YP;
 				INFOPLIST_FILE = App/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (

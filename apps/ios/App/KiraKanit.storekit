@@ -1,0 +1,36 @@
+{
+  "identifier" : "A6F8C0F1-5B91-4B83-8C44-91D48A9E7D01",
+  "nonRenewingSubscriptions" : [],
+  "products" : [
+    {
+      "displayPrice" : "199.99",
+      "familyShareable" : false,
+      "internalID" : "report_pack_v1",
+      "localizations" : [
+        {
+          "description" : "Sınırsız oda çekimi, Türkçe PDF dışa aktarma, web karşı taraf onayı ve çıkış karşılaştırması.",
+          "displayName" : "KiraKanıt Tutanak Paketi",
+          "locale" : "tr"
+        },
+        {
+          "description" : "Unlimited room capture, Turkish PDF export, web approval link, and move-out comparison.",
+          "displayName" : "KiraKanit Report Pack",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "dev.kutluhangil.kirakanit.report_pack",
+      "referenceName" : "Report Pack",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+    "_failTransactionsEnabled" : false,
+    "_locale" : "tr",
+    "_storefront" : "TUR"
+  },
+  "subscriptionGroups" : [],
+  "version" : {
+    "major" : 4,
+    "minor" : 0
+  }
+}

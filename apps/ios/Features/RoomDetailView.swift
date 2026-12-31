@@ -5,6 +5,7 @@ public struct RoomDetailView: View {
     @Bindable var store: KiraKanitStore
     let reportId: String
     let roomId: String
+    var uploadQueue: UploadQueueManager?
     var onStartCapture: () -> Void
     var onAnnotateMedia: (MediaRecord) -> Void
 
@@ -19,12 +20,14 @@ public struct RoomDetailView: View {
         store: KiraKanitStore,
         reportId: String,
         roomId: String,
+        uploadQueue: UploadQueueManager? = nil,
         onStartCapture: @escaping () -> Void,
         onAnnotateMedia: @escaping (MediaRecord) -> Void
     ) {
         self.store = store
         self.reportId = reportId
         self.roomId = roomId
+        self.uploadQueue = uploadQueue
         self.onStartCapture = onStartCapture
         self.onAnnotateMedia = onAnnotateMedia
     }
@@ -63,8 +66,8 @@ public struct RoomDetailView: View {
                 if !isLocked {
                     ToolbarItem(placement: .confirmationAction) {
                         Button {
-                            dismiss()
                             onStartCapture()
+                            dismiss()
                         } label: {
                             Label("Çekim Yap", systemImage: "camera")
                         }
@@ -147,11 +150,12 @@ public struct RoomDetailView: View {
                         .foregroundStyle(KiraKanitTokens.Colors.muted(for: scheme))
                     if !isLocked {
                         Button("Rehberli Çekimi Başlat") {
-                            dismiss()
                             onStartCapture()
+                            dismiss()
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(KiraKanitTokens.Colors.primary(for: scheme))
+                        .foregroundStyle(KiraKanitTokens.Colors.onPrimary(for: scheme))
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -161,39 +165,42 @@ public struct RoomDetailView: View {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                     ForEach(room.media) { media in
                         let circles = room.damages.filter { $0.mediaId == media.id }.map(\.circle)
+                        let fileURL = media.kind == "video" ? nil : store.mediaFileURL(filename: media.localFilename)
                         VStack(alignment: .leading, spacing: 6) {
-                            GeometryReader { geo in
-                                ZStack {
-                                    if let data = store.loadMediaData(filename: media.localFilename),
-                                       let uiImage = UIImage(data: data) {
-                                        Image(uiImage: uiImage)
-                                            .resizable()
-                                            .scaledToFill()
-                                    } else {
-                                        KiraKanitTokens.Colors.surfaceSubtle(for: scheme)
-                                        Image(systemName: media.kind == "video" ? "video.fill" : "photo")
-                                            .foregroundStyle(KiraKanitTokens.Colors.muted(for: scheme))
-                                    }
-                                    ForEach(Array(circles.enumerated()), id: \.offset) { _, circle in
-                                        let p = circle.project(width: geo.size.width, height: geo.size.height)
-                                        Circle()
-                                            .stroke(KiraKanitTokens.Colors.pendingDot(for: scheme), lineWidth: 2.5)
-                                            .fill(KiraKanitTokens.Colors.pendingDot(for: scheme).opacity(0.18))
-                                            .frame(width: p.r * 2, height: p.r * 2)
-                                            .position(x: p.x, y: p.y)
-                                    }
-                                }
-                                .frame(width: geo.size.width, height: geo.size.height)
-                                .clipped()
-                                .clipShape(RoundedRectangle(cornerRadius: 14))
-                            }
-                            .aspectRatio(4.0 / 3.0, contentMode: .fit)
-                            .onTapGesture {
+                            Button {
                                 if !isLocked {
-                                    dismiss()
                                     onAnnotateMedia(media)
+                                    dismiss()
                                 }
+                            } label: {
+                                GeometryReader { geo in
+                                    ZStack {
+                                        KiraKanitTokens.Colors.surfaceSubtle(for: scheme)
+                                        if let fileURL {
+                                            AsyncMediaImageView(fileURL: fileURL, maxPixelSize: 500)
+                                        } else {
+                                            Image(systemName: media.kind == "video" ? "video.fill" : "photo")
+                                                .foregroundStyle(KiraKanitTokens.Colors.muted(for: scheme))
+                                        }
+                                        ForEach(Array(circles.enumerated()), id: \.offset) { _, circle in
+                                            let p = circle.project(width: geo.size.width, height: geo.size.height)
+                                            Circle()
+                                                .stroke(KiraKanitTokens.Colors.pendingDot(for: scheme), lineWidth: 2.5)
+                                                .fill(KiraKanitTokens.Colors.pendingDot(for: scheme).opacity(0.18))
+                                                .frame(width: p.r * 2, height: p.r * 2)
+                                                .position(x: p.x, y: p.y)
+                                        }
+                                    }
+                                    .frame(width: geo.size.width, height: geo.size.height)
+                                    .clipped()
+                                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                                }
+                                .aspectRatio(4.0 / 3.0, contentMode: .fit)
                             }
+                            .buttonStyle(.plain)
+                            .disabled(isLocked)
+                            .accessibilityLabel("\(stepTitle(for: media.stepKey)) medyası")
+                            .accessibilityHint(isLocked ? "Kilitli tutanak" : "Hasar işaretlemek için dokunun")
 
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
@@ -206,12 +213,15 @@ public struct RoomDetailView: View {
                                 Spacer()
                                 if !isLocked {
                                     Button(role: .destructive) {
+                                        uploadQueue?.removeJobs(forMediaId: media.id)
                                         store.deleteMedia(reportId: reportId, roomId: roomId, mediaId: media.id)
                                     } label: {
                                         Image(systemName: "trash")
-                                            .font(.caption)
+                                            .font(.subheadline)
+                                            .frame(width: 44, height: 44)
+                                            .contentShape(Rectangle())
                                     }
-                                    .accessibilityLabel("Fotoğrafı sil")
+                                    .accessibilityLabel("\(stepTitle(for: media.stepKey)) medyasını sil")
                                 }
                             }
                         }
